@@ -1,148 +1,47 @@
 
-# Render Blueprint — Echo Hive
-# API + Worker + PostgreSQL + Private, Always-On Cognee
-# Frontend deploys separately to Vercel.
+# Echo Hive — 100% Free Prototype Deployment
+#
+# Services:
+#   - Render Free: Express API
+#   - Neon Free: PostgreSQL + pgvector (external)
+#   - Vercel Hobby: Frontend (deployed separately)
+#
+# Cognee REST is intentionally disabled.
+# Echo Hive's existing local hybrid retrieval fallback remains active.
+#
+# No Render worker, private service, persistent disk, or Render database.
 
 services:
-  # --------------------------------------------------
-  # 1. Echo Hive API
-  # --------------------------------------------------
   - type: web
     name: echo-hive-api
-    runtime: docker
-    dockerfilePath: ./Dockerfile.api
-    plan: standard
+    runtime: node
+    plan: free
+
+    buildCommand: npm install --include=dev && npm run build
+    startCommand: npm start
+
     healthCheckPath: /api/health
 
     envVars:
-      - key: PORT
-        value: "8080"
-
+      # Application
       - key: NODE_ENV
         value: production
 
-      # PostgreSQL
+      # External Neon PostgreSQL connection
       - key: DATABASE_URL
-        fromDatabase:
-          name: echo-hive-db
-          property: connectionString
-
-      # Private Cognee connection
-      - key: COGNEE_BASE_URL
-        value: http://echo-hive-cognee:8000
-
-      # Cognee provisioning
-      - key: COGNEE_ADMIN_EMAIL
-        value: admin@echo-hive.com
-
-      - key: COGNEE_ADMIN_PASSWORD
         sync: false
 
-      - key: COGNEE_AUTO_SEED
-        value: "true"
-
-      # Security
+      # Application security
       - key: JWT_SECRET
         generateValue: true
 
       - key: TOKEN_ENCRYPTION_KEY
         generateValue: true
 
-      # LLM configuration
-      - key: LLM_BASE_URL
-        value: https://api.prod.adaptionlabs.ai/api/v1
+      # Disable external Cognee REST.
+      # The CogneeClient adapter will use its local hybrid fallback.
+      - key: COGNEE_BASE_URL
+        value: http://127.0.0.1:9
 
-      - key: LLM_API_KEY
-        sync: false
-
-      - key: LLM_MODEL_EXTRACT
-        sync: false
-
-      - key: LLM_MODEL_JUDGE
-        sync: false
-
-      - key: LLM_MODEL_ANSWER
-        sync: false
-
-      # Speech-to-text
-      - key: STT_PROVIDER
-        value: huggingface
-
-      - key: STT_BASE_URL
-        value: https://router.huggingface.co/hf-inference/models
-
-      - key: STT_MODEL
-        value: Trelis/whisper-small-llm-lingo
-
-      - key: STT_API_KEY
-        sync: false
-
-  # --------------------------------------------------
-  # 2. Cognee — Private, Always-On Service
-  # --------------------------------------------------
-  - type: pserv
-    name: echo-hive-cognee
-    runtime: image
-
-    image:
-      url: docker.io/cognee/cognee:1.6.11
-
-    plan: standard
-
-    disk:
-      name: cognee-storage
-      mountPath: /cognee-storage
-      sizeGB: 20
-
-    envVars:
-      - key: ENABLE_BACKEND_ACCESS_CONTROL
-        value: "true"
-
-      - key: DEFAULT_USER_EMAIL
-        value: admin@echo-hive.com
-
-      - key: DEFAULT_USER_PASSWORD
-        sync: false
-
-      # LLM configuration
-      - key: LLM_PROVIDER
-        value: custom
-
-      - key: LLM_ENDPOINT
-        value: https://api.prod.adaptionlabs.ai/api/v1
-
-      - key: LLM_API_KEY
-        sync: false
-
-  # --------------------------------------------------
-  # 3. Echo Hive Folder Agent Worker
-  # --------------------------------------------------
-  - type: worker
-    name: echo-hive-worker
-    runtime: docker
-
-    dockerfilePath: ./Dockerfile.api
-    dockerCommand: npx tsx scripts/folder_agent.ts
-
-    plan: starter
-
-    envVars:
-      - key: NODE_ENV
-        value: production
-
-      # Private API connection
-      - key: API_BASE_URL
-        value: http://echo-hive-api:8080
-
-      # Worker polling interval
-      - key: POLL_INTERVAL_MS
-        value: "15000"
-
-# --------------------------------------------------
-# 4. PostgreSQL Database
-# --------------------------------------------------
-databases:
-  - name: echo-hive-db
-    databaseName: echohive
-    user: echohive
-    plan: starter
+      # Do not enable COGNEE_AUTO_SEED.
+      # No external Cognee account or dataset provisioning is needed.
