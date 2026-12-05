@@ -146,11 +146,11 @@ export default function App() {
             }}
             className={`w-full flex items-center gap-2.5 px-3 py-2 text-sm font-medium rounded-lg transition-colors whitespace-nowrap ${
               active
-                ? 'bg-blue-50 text-blue-800'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                ? 'bg-[#FFF7E8] text-[#09291B] shadow-[0_0_16px_rgba(255,245,220,0.3)]'
+                : 'text-[#DCEBE1] hover:text-[#FFF9EE] hover:bg-[#14472E]'
             }`}
           >
-            <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-blue-700' : 'text-slate-400'}`} />
+            <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-[#0C3320]' : 'text-[#8CB89C]'}`} />
             <span>{item.label}</span>
           </button>
 
@@ -160,7 +160,7 @@ export default function App() {
               role="group"
               aria-label="Chat sessions"
               data-testid={closeMobile ? 'mobile-chat-subtabs' : 'chat-subtabs'}
-              className="mt-1 ml-4 pl-2.5 border-l border-slate-200 space-y-0.5 max-h-52 overflow-y-auto"
+              className="mt-1.5 ml-4 pl-2.5 border-l border-[#1E593B] space-y-0.5 max-h-52 overflow-y-auto"
             >
               <button
                 type="button"
@@ -168,8 +168,8 @@ export default function App() {
                 aria-current={activeTab === 'chat' && activeChatSessionId === null ? 'page' : undefined}
                 className={`w-full flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
                   activeTab === 'chat' && activeChatSessionId === null
-                    ? 'bg-slate-100 text-slate-900'
-                    : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50'
+                    ? 'bg-[#195336] text-[#FFF9EE]'
+                    : 'text-[#B8D4C2] hover:text-[#FFF9EE] hover:bg-[#14472E]'
                 }`}
               >
                 <Plus className="w-3.5 h-3.5 shrink-0" />
@@ -187,12 +187,12 @@ export default function App() {
                     title={session.title}
                     className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 text-xs rounded-md transition-colors text-left ${
                       sessionActive
-                        ? 'bg-blue-50/80 text-blue-800 font-medium'
-                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                        ? 'bg-[#195336] text-[#FFF9EE] font-medium'
+                        : 'text-[#C8DFD0] hover:text-[#FFF9EE] hover:bg-[#14472E]'
                     }`}
                   >
                     <span className="truncate min-w-0">{session.title}</span>
-                    <span className="font-mono text-[10px] text-slate-400 tabular-nums shrink-0">
+                    <span className="font-mono text-[10px] text-[#8CB89C] tabular-nums shrink-0">
                       {session.messages.length}
                     </span>
                   </button>
@@ -206,11 +206,11 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] flex">
+    <div className="min-h-screen flex">
       {/* Desktop Sidebar (256px) */}
-      <aside className="hidden md:flex md:w-64 md:flex-col md:fixed md:inset-y-0 bg-white border-r border-slate-200 z-20">
-        <div className="h-14 px-5 flex items-center border-b border-slate-200">
-          <span className="font-display text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap">
+      <aside className="hidden md:flex md:w-64 md:flex-col md:fixed md:inset-y-0 bg-[#0C3320] border-r border-[#082416] z-20">
+        <div className="h-14 px-5 flex items-center border-b border-[#15482F]">
+          <span className="font-display text-lg font-bold tracking-tight text-[#FFF9EE] whitespace-nowrap">
             Echo Hive
           </span>
         </div>
@@ -219,17 +219,17 @@ export default function App() {
           {renderNavItems(false)}
         </nav>
 
-        <div className="p-4 border-t border-slate-200 space-y-2.5">
+        <div className="p-4 border-t border-[#15482F] space-y-2.5">
           <div className="text-xs">
-            <p className="font-semibold text-slate-900 truncate">{user.name}</p>
-            <p className="text-slate-500 font-mono truncate">
+            <p className="font-semibold text-[#FFF9EE] truncate">{user.name}</p>
+            <p className="text-[#B8D4C2] font-mono truncate">
               {user.role} · {user.email}
             </p>
           </div>
           <button
             type="button"
             onClick={handleLogout}
-            className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap"
+            className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#FFF9EE] bg-[#14472E] hover:bg-[#1A5839] border border-[#216343] rounded-lg transition-colors whitespace-nowrap"
           >
             <LogOut className="w-3.5 h-3.5" />
             Switch User / Sign Out
@@ -240,14 +240,14 @@ export default function App() {
       {/* Mobile Drawer */}
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-40 md:hidden flex">
-          <div className="w-64 bg-white border-r border-slate-200 flex flex-col">
-            <div className="h-14 px-5 flex items-center justify-between border-b border-slate-200">
-              <span className="font-display text-lg font-bold text-slate-900">Echo Hive</span>
+          <div className="w-64 bg-[#0C3320] border-r border-[#082416] flex flex-col">
+            <div className="h-14 px-5 flex items-center justify-between border-b border-[#15482F]">
+              <span className="font-display text-lg font-bold text-[#FFF9EE]">Echo Hive</span>
               <button
                 type="button"
                 aria-label="Close navigation menu"
                 onClick={() => setMobileMenuOpen(false)}
-                className="p-1.5 text-slate-500 hover:text-slate-900"
+                className="p-1.5 text-[#B8D4C2] hover:text-[#FFF9EE]"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -255,11 +255,11 @@ export default function App() {
             <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
               {renderNavItems(true)}
             </nav>
-            <div className="p-4 border-t border-slate-200">
+            <div className="p-4 border-t border-[#15482F]">
               <button
                 type="button"
                 onClick={handleLogout}
-                className="w-full py-2 text-xs font-medium text-slate-700 bg-slate-100 rounded-lg"
+                className="w-full py-2 text-xs font-medium text-[#FFF9EE] bg-[#14472E] border border-[#216343] rounded-lg"
               >
                 Switch User / Sign Out
               </button>
@@ -269,38 +269,38 @@ export default function App() {
             type="button"
             aria-label="Dismiss menu backdrop"
             onClick={() => setMobileMenuOpen(false)}
-            className="flex-1 bg-slate-900/30"
+            className="flex-1 bg-[#082416]/45"
           />
         </div>
       )}
 
       {/* Main Content Area */}
       <div className="flex-1 md:pl-64 flex flex-col min-w-0">
-        <header className="h-14 bg-white border-b border-slate-200 px-6 flex items-center justify-between gap-4 sticky top-0 z-10">
+        <header className="h-14 bg-[#FFFDF8]/90 backdrop-blur-sm border-b border-[#E5D3B3] px-6 flex items-center justify-between gap-4 sticky top-0 z-10">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               aria-label="Open navigation menu"
               onClick={() => setMobileMenuOpen(true)}
-              className="md:hidden p-1.5 text-slate-600 hover:text-slate-900"
+              className="md:hidden p-1.5 text-stone-600 hover:text-[#0C3320]"
             >
               <Menu className="w-5 h-5" />
             </button>
-            <div className="flex items-center gap-2 text-xs text-slate-500 truncate">
-              <span className="font-medium text-slate-700">Meridian Labs</span>
+            <div className="flex items-center gap-2 text-xs text-stone-500 truncate">
+              <span className="font-medium text-stone-700">Meridian Labs</span>
               <span aria-hidden="true">/</span>
-              <span className="font-semibold text-slate-900">{currentNavLabel}</span>
+              <span className="font-semibold text-[#162019]">{currentNavLabel}</span>
             </div>
           </div>
 
-          <div className="flex items-center gap-4 text-xs text-slate-600 shrink-0">
+          <div className="flex items-center gap-4 text-xs text-stone-600 shrink-0">
             <span className="hidden sm:inline font-mono capitalize whitespace-nowrap">
               {user.role} · {user.name}
             </span>
             <button
               type="button"
               onClick={handleLogout}
-              className="px-3 py-1.5 text-xs font-medium text-slate-700 border border-slate-300 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
+              className="px-3 py-1.5 text-xs font-medium text-[#0C3320] bg-[#FCF5E7] border border-[#DCC6A1] hover:bg-[#F5E7CE] rounded-lg transition-colors whitespace-nowrap shrink-0"
             >
               Switch Role
             </button>

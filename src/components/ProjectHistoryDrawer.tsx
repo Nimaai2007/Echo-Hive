@@ -114,12 +114,12 @@ export function ProjectHistoryDrawer({
     <aside
       aria-label="History node details"
       data-testid="history-node-drawer"
-      className="bg-white border border-slate-200 rounded-xl flex flex-col max-h-[calc(100vh-8rem)] sticky top-20 overflow-hidden"
+      className="bg-[#FFFDF8] border border-[#E5D3B3] shadow-[0_2px_16px_rgba(186,142,66,0.08)] rounded-xl flex flex-col max-h-[calc(100vh-8rem)] sticky top-20 overflow-hidden"
     >
       {/* Drawer Header */}
-      <div className="px-5 py-4 border-b border-slate-200 flex items-start justify-between gap-3">
+      <div className="px-5 py-4 border-b border-[#E5D3B3] bg-[#FCF3E3]/60 flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-x-2 text-[11px] font-mono text-slate-500">
+          <div className="flex flex-wrap items-center gap-x-2 text-[11px] font-mono text-stone-500">
             <span className="tabular-nums">{formatShortDate(node.date)}</span>
             <span aria-hidden="true">·</span>
             <span className="capitalize">
@@ -134,12 +134,12 @@ export function ProjectHistoryDrawer({
                     : `${node.unitType?.replace('_', ' ') || 'decision'} (${node.status})`}
             </span>
           </div>
-          <h3 className="font-display text-base font-bold text-slate-900 mt-1 leading-snug">
+          <h3 className="font-display text-base font-bold text-[#162019] mt-1 leading-snug">
             {node.title}
           </h3>
           {!node.locked && (
-            <p className="text-xs text-slate-500 mt-1">
-              Topic: <span className="font-medium text-slate-700">{node.topic}</span>
+            <p className="text-xs text-stone-500 mt-1">
+              Topic: <span className="font-medium text-stone-700">{node.topic}</span>
               {node.owner ? ` · Owner: ${node.owner}` : ''}
             </p>
           )}
@@ -149,19 +149,19 @@ export function ProjectHistoryDrawer({
           type="button"
           onClick={onClose}
           aria-label="Close node details drawer"
-          className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors shrink-0"
+          className="p-1.5 text-stone-500 hover:text-[#162019] hover:bg-[#F5E7CE] rounded-lg transition-colors shrink-0"
         >
           <X className="w-4 h-4" />
         </button>
       </div>
 
       {/* Drawer Body */}
-      <div className="flex-1 overflow-y-auto divide-y divide-slate-100 text-xs">
+      <div className="flex-1 overflow-y-auto divide-y divide-[#EFE1C9] text-xs">
         {/* Strictly Masked Locked Conflict Body */}
         {node.kind === 'locked_conflict' ? (
           <div className="p-5 space-y-3">
-            <div className="flex items-start gap-2.5 text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-3.5">
-              <Lock className="w-4 h-4 shrink-0 mt-0.5" />
+            <div className="flex items-start gap-2.5 text-amber-900 bg-amber-50 border border-amber-200 rounded-lg p-3.5">
+              <Lock className="w-4 h-4 shrink-0 mt-0.5 text-amber-700" />
               <div className="space-y-1">
                 <p className="font-semibold">A conflict exists, request access</p>
                 <p className="text-amber-900/90 leading-relaxed">
@@ -172,11 +172,11 @@ export function ProjectHistoryDrawer({
             </div>
             {anchorNode && (
               <div className="pt-2">
-                <p className="text-slate-500 font-medium mb-1">Forked from accessible node</p>
+                <p className="text-stone-500 font-medium mb-1">Forked from accessible node</p>
                 <button
                   type="button"
                   onClick={() => onSelectNode(anchorNode.id)}
-                  className="text-blue-700 hover:underline font-medium text-left"
+                  className="text-[#0C3320] hover:underline font-medium text-left"
                 >
                   {anchorNode.title}
                 </button>
@@ -188,25 +188,25 @@ export function ProjectHistoryDrawer({
             {/* Summary, Rationale, Alternatives */}
             <div className="p-5 space-y-3">
               <div>
-                <h4 className="font-semibold text-slate-800 mb-1">
+                <h4 className="font-semibold text-[#162019] mb-1">
                   {node.kind === 'echo' ? 'Why This Matters' : 'Summary'}
                 </h4>
-                <p className="text-slate-700 leading-relaxed">
+                <p className="text-stone-700 leading-relaxed">
                   {node.kind === 'echo' ? node.echoWhyThisMatters : node.summary}
                 </p>
               </div>
 
               {node.rationale && (
                 <div>
-                  <h4 className="font-semibold text-slate-800 mb-1">Rationale</h4>
-                  <p className="text-slate-700 leading-relaxed">{node.rationale}</p>
+                  <h4 className="font-semibold text-[#162019] mb-1">Rationale</h4>
+                  <p className="text-stone-700 leading-relaxed">{node.rationale}</p>
                 </div>
               )}
 
               {node.alternatives && node.alternatives.length > 0 && (
                 <div>
-                  <h4 className="font-semibold text-slate-800 mb-1">Alternatives Considered</h4>
-                  <ul className="list-disc pl-4 space-y-0.5 text-slate-700">
+                  <h4 className="font-semibold text-[#162019] mb-1">Alternatives Considered</h4>
+                  <ul className="list-disc pl-4 space-y-0.5 text-stone-700">
                     {node.alternatives.map((alt, i) => (
                       <li key={i}>{alt}</li>
                     ))}
@@ -215,7 +215,7 @@ export function ProjectHistoryDrawer({
               )}
 
               {node.dueDate && (
-                <p className="font-mono text-amber-700 tabular-nums">
+                <p className="font-mono text-amber-800 tabular-nums">
                   Target Due Date: {node.dueDate}
                 </p>
               )}
@@ -224,16 +224,16 @@ export function ProjectHistoryDrawer({
             {/* Cited Source Span */}
             {node.sourceTitle && (
               <div className="p-5 space-y-2">
-                <div className="flex items-center gap-1.5 font-semibold text-slate-800">
-                  <FileText className="w-3.5 h-3.5 text-slate-400" />
+                <div className="flex items-center gap-1.5 font-semibold text-[#162019]">
+                  <FileText className="w-3.5 h-3.5 text-[#0C3320]" />
                   <span>Cited Source Span</span>
                 </div>
-                <p className="font-medium text-slate-900">{node.sourceTitle}</p>
+                <p className="font-medium text-[#162019]">{node.sourceTitle}</p>
                 {node.sourceUri && (
-                  <p className="font-mono text-[11px] text-slate-500 break-all">{node.sourceUri}</p>
+                  <p className="font-mono text-[11px] text-stone-500 break-all">{node.sourceUri}</p>
                 )}
                 {node.sourceSpan && (
-                  <blockquote className="bg-slate-50 border border-slate-200 rounded-lg p-3 text-slate-700 leading-relaxed">
+                  <blockquote className="bg-[#FCF5E7] border border-[#E5D3B3] rounded-lg p-3 text-stone-700 leading-relaxed">
                     “{node.sourceSpan}”
                   </blockquote>
                 )}
@@ -243,14 +243,14 @@ export function ProjectHistoryDrawer({
             {/* Supersedes / Superseded-by & Branch Anchor Links */}
             {(supersededByNode || supersedesNode || anchorNode) && (
               <div className="p-5 space-y-2.5">
-                <h4 className="font-semibold text-slate-800">History Lineage</h4>
+                <h4 className="font-semibold text-[#162019]">History Lineage</h4>
                 {supersedesNode && (
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-slate-500">Supersedes:</span>
+                    <span className="text-stone-500">Supersedes:</span>
                     <button
                       type="button"
                       onClick={() => onSelectNode(supersedesNode.id)}
-                      className="inline-flex items-center gap-1 text-blue-700 hover:underline font-medium text-right"
+                      className="inline-flex items-center gap-1 text-[#0C3320] hover:underline font-medium text-right"
                     >
                       <span className="truncate max-w-[210px]">{supersedesNode.title}</span>
                       <ArrowRight className="w-3 h-3 shrink-0" />
@@ -259,11 +259,11 @@ export function ProjectHistoryDrawer({
                 )}
                 {supersededByNode && (
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-slate-500">Superseded by:</span>
+                    <span className="text-stone-500">Superseded by:</span>
                     <button
                       type="button"
                       onClick={() => onSelectNode(supersededByNode.id)}
-                      className="inline-flex items-center gap-1 text-blue-700 hover:underline font-medium text-right"
+                      className="inline-flex items-center gap-1 text-[#0C3320] hover:underline font-medium text-right"
                     >
                       <span className="truncate max-w-[210px]">{supersededByNode.title}</span>
                       <ArrowRight className="w-3 h-3 shrink-0" />
@@ -272,13 +272,13 @@ export function ProjectHistoryDrawer({
                 )}
                 {anchorNode && (
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-slate-500">
+                    <span className="text-stone-500">
                       {node.kind === 'echo' ? 'Triggered on:' : 'Forked from:'}
                     </span>
                     <button
                       type="button"
                       onClick={() => onSelectNode(anchorNode.id)}
-                      className="inline-flex items-center gap-1 text-blue-700 hover:underline font-medium text-right"
+                      className="inline-flex items-center gap-1 text-[#0C3320] hover:underline font-medium text-right"
                     >
                       <span className="truncate max-w-[210px]">{anchorNode.title}</span>
                       <ArrowRight className="w-3 h-3 shrink-0" />
@@ -292,18 +292,18 @@ export function ProjectHistoryDrawer({
             {node.kind === 'echo' && node.echoId && (
               <div className="p-5 space-y-3">
                 <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-1.5 font-semibold text-violet-800">
-                    <Radar className="w-3.5 h-3.5" />
+                  <div className="flex items-center gap-1.5 font-semibold text-amber-900">
+                    <Radar className="w-3.5 h-3.5 text-amber-700" />
                     <span>Historical Echo Origin</span>
                   </div>
                   {node.echoRelevanceScore !== undefined && (
-                    <span className="font-mono text-[11px] text-slate-500 tabular-nums">
+                    <span className="font-mono text-[11px] text-stone-500 tabular-nums">
                       Match {(node.echoRelevanceScore * 100).toFixed(0)}%
                     </span>
                   )}
                 </div>
-                <p className="text-slate-700">
-                  Origin: <span className="font-semibold text-slate-900">{node.echoMatchedProjectName}</span> ·{' '}
+                <p className="text-stone-700">
+                  Origin: <span className="font-semibold text-[#162019]">{node.echoMatchedProjectName}</span> ·{' '}
                   <span className="font-mono">{node.echoMatchedPeriod}</span>
                 </p>
                 <div className="flex items-center gap-2">
@@ -313,8 +313,8 @@ export function ProjectHistoryDrawer({
                     onClick={() => onEchoFeedback(node.echoId!, 'up')}
                     className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors ${
                       node.echoUserVote === 'up'
-                        ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
-                        : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                        ? 'bg-[#EAF4EE] border-[#9FC4AD] text-[#0C3320]'
+                        : 'bg-[#FCF5E7] border-[#E5D3B3] text-stone-700 hover:bg-[#F5E7CE]'
                     }`}
                   >
                     <ThumbsUp className="w-3.5 h-3.5" />
@@ -326,8 +326,8 @@ export function ProjectHistoryDrawer({
                     onClick={() => onEchoFeedback(node.echoId!, 'down')}
                     className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors ${
                       node.echoUserVote === 'down'
-                        ? 'bg-red-50 border-red-300 text-red-800'
-                        : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                        ? 'bg-red-50 border-red-300 text-red-900'
+                        : 'bg-[#FCF5E7] border-[#E5D3B3] text-stone-700 hover:bg-[#F5E7CE]'
                     }`}
                   >
                     <ThumbsDown className="w-3.5 h-3.5" />
@@ -341,11 +341,11 @@ export function ProjectHistoryDrawer({
             {activeConflictNode && (
               <div className="p-5 space-y-3">
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 font-semibold text-slate-900">
+                  <div className="flex items-center gap-1.5 font-semibold text-[#162019]">
                     {activeConflictNode.status === 'resolved_conflict' ? (
-                      <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                      <CheckCircle2 className="w-4 h-4 text-[#15803D]" />
                     ) : (
-                      <AlertTriangle className="w-4 h-4 text-red-600" />
+                      <AlertTriangle className="w-4 h-4 text-[#B91C1C]" />
                     )}
                     <span>
                       {activeConflictNode.status === 'resolved_conflict'
@@ -355,7 +355,7 @@ export function ProjectHistoryDrawer({
                   </div>
                   <span
                     className={`font-mono text-[11px] font-semibold ${
-                      activeConflictNode.status === 'resolved_conflict' ? 'text-emerald-700' : 'text-red-700'
+                      activeConflictNode.status === 'resolved_conflict' ? 'text-[#15803D]' : 'text-[#B91C1C]'
                     }`}
                   >
                     {activeConflictNode.status === 'resolved_conflict' ? 'Merged' : 'Open'}
@@ -363,30 +363,30 @@ export function ProjectHistoryDrawer({
                 </div>
 
                 {activeConflictNode.conflictReason && (
-                  <p className="text-slate-700 leading-relaxed">{activeConflictNode.conflictReason}</p>
+                  <p className="text-stone-700 leading-relaxed">{activeConflictNode.conflictReason}</p>
                 )}
 
                 {activeConflictNode.conflictEvidenceA && activeConflictNode.conflictEvidenceB && (
                   <div className="space-y-2">
-                    <div className="bg-slate-50 border border-slate-200 rounded-lg p-2.5">
-                      <p className="font-mono text-[10px] text-slate-500 mb-0.5">Baseline Decision Evidence</p>
-                      <p className="text-slate-700">“{activeConflictNode.conflictEvidenceA}”</p>
+                    <div className="bg-[#FCF5E7] border border-[#E5D3B3] rounded-lg p-2.5">
+                      <p className="font-mono text-[10px] text-stone-500 mb-0.5">Baseline Decision Evidence</p>
+                      <p className="text-stone-700">“{activeConflictNode.conflictEvidenceA}”</p>
                     </div>
-                    <div className="bg-red-50/50 border border-red-200 rounded-lg p-2.5">
-                      <p className="font-mono text-[10px] text-red-700 mb-0.5">Competing Idea Evidence</p>
-                      <p className="text-slate-700">“{activeConflictNode.conflictEvidenceB}”</p>
+                    <div className="bg-red-50/70 border border-red-200 rounded-lg p-2.5">
+                      <p className="font-mono text-[10px] text-[#B91C1C] mb-0.5">Competing Idea Evidence</p>
+                      <p className="text-stone-700">“{activeConflictNode.conflictEvidenceB}”</p>
                     </div>
                   </div>
                 )}
 
                 {activeConflictNode.status === 'resolved_conflict' ? (
-                  <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-3 space-y-1 text-emerald-950">
+                  <div className="bg-[#EAF4EE] border border-[#BBD8C6] rounded-lg p-3 space-y-1 text-[#09291B]">
                     <p className="font-semibold">
                       Merged outcome · Resolved by {activeConflictNode.resolvedBy}
                     </p>
                     <p className="leading-relaxed">{activeConflictNode.resolutionNote}</p>
                     {activeConflictNode.resolvedAt && (
-                      <p className="font-mono text-[11px] text-emerald-700 tabular-nums">
+                      <p className="font-mono text-[11px] text-[#15803D] tabular-nums">
                         {formatDateTime(activeConflictNode.resolvedAt)}
                       </p>
                     )}
@@ -396,7 +396,7 @@ export function ProjectHistoryDrawer({
                     <div>
                       <label
                         htmlFor="drawer-winning-unit"
-                        className="block text-[11px] font-medium text-slate-700 mb-1"
+                        className="block text-[11px] font-medium text-stone-700 mb-1"
                       >
                         Chosen Outcome (supersedes the losing side)
                       </label>
@@ -404,7 +404,7 @@ export function ProjectHistoryDrawer({
                         id="drawer-winning-unit"
                         value={winningUnitId}
                         onChange={(e) => setWinningUnitId(e.target.value)}
-                        className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+                        className="w-full px-2.5 py-1.5 text-xs border border-[#DCC6A1] rounded-lg bg-[#FCF5E7] text-[#162019] focus:outline-none focus:ring-2 focus:ring-[#0C3320]/20 focus:border-[#0C3320]"
                       >
                         {activeConflictNode.conflictBaseUnitId && (
                           <option value={activeConflictNode.conflictBaseUnitId}>
@@ -423,7 +423,7 @@ export function ProjectHistoryDrawer({
                     <div>
                       <label
                         htmlFor="drawer-resolution-note"
-                        className="block text-[11px] font-medium text-slate-700 mb-1"
+                        className="block text-[11px] font-medium text-stone-700 mb-1"
                       >
                         Resolution Rationale
                       </label>
@@ -433,12 +433,12 @@ export function ProjectHistoryDrawer({
                         value={resolutionNote}
                         onChange={(e) => setResolutionNote(e.target.value)}
                         placeholder="Explain the final ruling so future teams know why this branch merged..."
-                        className="w-full px-2.5 py-2 text-xs border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600"
+                        className="w-full px-2.5 py-2 text-xs border border-[#DCC6A1] bg-[#FCF5E7] text-[#162019] placeholder:text-stone-400 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0C3320]/20 focus:border-[#0C3320]"
                       />
                     </div>
 
                     {resolveError && (
-                      <p role="alert" className="text-red-700 text-[11px]">
+                      <p role="alert" className="text-[#B91C1C] text-[11px]">
                         {resolveError}
                       </p>
                     )}
@@ -446,13 +446,13 @@ export function ProjectHistoryDrawer({
                     <button
                       type="submit"
                       disabled={resolving}
-                      className="w-full py-2 px-3 text-xs font-medium text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap"
+                      className="w-full py-2 px-3 text-xs font-medium text-[#FFF9EE] bg-[#0C3320] hover:bg-[#082416] disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap"
                     >
                       {resolving ? 'Merging Resolution...' : 'Resolve & Merge Conflict Branch'}
                     </button>
                   </form>
                 ) : (
-                  <p className="text-slate-500 italic">
+                  <p className="text-stone-500 italic">
                     Conflict resolution is restricted to Manager and Admin roles.
                   </p>
                 )}
@@ -462,8 +462,8 @@ export function ProjectHistoryDrawer({
             {/* Attached Echoes & Conflicts Cross-Links */}
             {(attachedEchoes.length > 0 || (node.kind !== 'memory' && attachedConflicts.length > 0)) && (
               <div className="p-5 space-y-2.5">
-                <div className="flex items-center gap-1.5 font-semibold text-slate-800">
-                  <Link2 className="w-3.5 h-3.5 text-slate-400" />
+                <div className="flex items-center gap-1.5 font-semibold text-[#162019]">
+                  <Link2 className="w-3.5 h-3.5 text-[#0F766E]" />
                   <span>Linked Branches</span>
                 </div>
                 {attachedEchoes.map((ec) => (
@@ -471,13 +471,13 @@ export function ProjectHistoryDrawer({
                     key={ec.id}
                     type="button"
                     onClick={() => onSelectNode(ec.id)}
-                    className="w-full text-left p-2.5 rounded-lg border border-slate-200 hover:bg-slate-50 transition-colors space-y-1"
+                    className="w-full text-left p-2.5 rounded-lg border border-[#E5D3B3] hover:bg-[#FCF5E7] transition-colors space-y-1"
                   >
-                    <p className="font-mono text-[10px] text-violet-700 font-semibold">
+                    <p className="font-mono text-[10px] text-amber-800 font-semibold">
                       Echo · {ec.echoMatchedProjectName} ({ec.echoMatchedPeriod})
                     </p>
-                    <p className="font-medium text-slate-900">{ec.title}</p>
-                    <p className="text-slate-600 line-clamp-2">{ec.echoWhyThisMatters}</p>
+                    <p className="font-medium text-[#162019]">{ec.title}</p>
+                    <p className="text-stone-600 line-clamp-2">{ec.echoWhyThisMatters}</p>
                   </button>
                 ))}
                 {node.kind !== 'memory' &&
@@ -486,16 +486,16 @@ export function ProjectHistoryDrawer({
                       key={cf.id}
                       type="button"
                       onClick={() => onSelectNode(cf.id)}
-                      className="w-full text-left p-2.5 rounded-lg border border-slate-200 hover:bg-slate-50 transition-colors space-y-1"
+                      className="w-full text-left p-2.5 rounded-lg border border-[#E5D3B3] hover:bg-[#FCF5E7] transition-colors space-y-1"
                     >
                       <p
                         className={`font-mono text-[10px] font-semibold ${
-                          cf.status === 'resolved_conflict' ? 'text-emerald-700' : 'text-red-700'
+                          cf.status === 'resolved_conflict' ? 'text-[#15803D]' : 'text-[#B91C1C]'
                         }`}
                       >
                         Linked Conflict · {cf.status === 'resolved_conflict' ? 'Resolved' : 'Open'}
                       </p>
-                      <p className="font-medium text-slate-900">{cf.title}</p>
+                      <p className="font-medium text-[#162019]">{cf.title}</p>
                     </button>
                   ))}
               </div>
@@ -503,23 +503,23 @@ export function ProjectHistoryDrawer({
 
             {/* Related People / Files / Meetings (ACL-filtered internal relations) */}
             <div className="p-5 space-y-2.5">
-              <div className="flex items-center gap-1.5 font-semibold text-slate-800">
-                <Users className="w-3.5 h-3.5 text-slate-400" />
+              <div className="flex items-center gap-1.5 font-semibold text-[#162019]">
+                <Users className="w-3.5 h-3.5 text-[#0C3320]" />
                 <span>Related People, Files & Meetings ({node.relatedEntities.length})</span>
               </div>
               {node.relatedEntities.length === 0 ? (
-                <p className="text-slate-400">No linked entities in accessible sources.</p>
+                <p className="text-stone-500">No linked entities in accessible sources.</p>
               ) : (
-                <ul className="divide-y divide-slate-100">
+                <ul className="divide-y divide-[#EFE1C9]">
                   {node.relatedEntities.map((ent) => (
                     <li key={ent.id} className="py-2 first:pt-0 last:pb-0 flex items-baseline justify-between gap-2">
                       <div className="min-w-0">
-                        <p className="font-medium text-slate-900 truncate">{ent.name}</p>
+                        <p className="font-medium text-[#162019] truncate">{ent.name}</p>
                         {ent.description && (
-                          <p className="text-[11px] text-slate-500 truncate">{ent.description}</p>
+                          <p className="text-[11px] text-stone-500 truncate">{ent.description}</p>
                         )}
                       </div>
-                      <span className="font-mono text-[10px] text-slate-500 capitalize shrink-0">
+                      <span className="font-mono text-[10px] text-stone-500 capitalize shrink-0">
                         {ent.type} · {ent.relation.toLowerCase().replace(/_/g, ' ')}
                       </span>
                     </li>

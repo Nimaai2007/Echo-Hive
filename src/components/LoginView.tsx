@@ -1,5 +1,22 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowRight, Lock, ShieldCheck } from 'lucide-react';
+import {
+  ArrowRight,
+  Calendar,
+  Cloud,
+  Cpu,
+  Database,
+  Eye,
+  EyeOff,
+  FileText,
+  GitBranch,
+  GitCompareArrows,
+  KeyRound,
+  Lock,
+  Mail,
+  Network,
+  Radio,
+  ShieldCheck,
+} from 'lucide-react';
 import type { PublicUser, Role } from '../shared/types';
 import { apiFetch } from '../lib/api';
 
@@ -16,16 +33,44 @@ interface LoginViewProps {
 }
 
 const ROLE_DESCRIPTIONS: Record<Role, string> = {
-  admin: 'Full organization access, conflict resolution, user & dataset governance',
-  manager: 'Read/write/share across assigned projects including restricted M&A datasets',
-  member: 'Read/write on Atlas & Beacon plus org-public docs; no restricted Chimera access',
-  viewer: 'Read-only on Atlas & org-public docs; restricted sources invisible everywhere',
+  admin: 'Full organization governance, conflicts & dataset ACLs',
+  manager: 'Read/write across assigned projects including restricted M&A',
+  member: 'Atlas & Beacon + public docs; restricted sources masked',
+  viewer: 'Read-only Atlas & public docs; zero restricted leakage',
 };
+
+const ROLE_TONE: Record<Role, string> = {
+  admin: 'text-amber-800',
+  manager: 'text-[#0C3320]',
+  member: 'text-teal-800',
+  viewer: 'text-stone-600',
+};
+
+const KNOWLEDGE_ITEMS = [
+  { icon: GitBranch, label: 'GitHub ADRs' },
+  { icon: Cloud, label: 'Google Drive' },
+  { icon: Database, label: 'Local Vault' },
+  { icon: Calendar, label: 'Calendar Sync' },
+  { icon: Mail, label: 'Email Threads' },
+  { icon: Radio, label: 'Echo Memory' },
+  { icon: GitCompareArrows, label: 'Decision Diffs' },
+  { icon: Network, label: 'Knowledge Graph' },
+];
+
+const SECURITY_ITEMS = [
+  { icon: ShieldCheck, label: 'Zero-Leak ACL' },
+  { icon: Lock, label: 'AES-256-GCM' },
+  { icon: KeyRound, label: 'JWT Memory Auth' },
+  { icon: Cpu, label: 'Cited Retrieval' },
+  { icon: FileText, label: 'Audit Trail' },
+];
 
 export function LoginView({ onAuthenticated }: LoginViewProps) {
   const [accounts, setAccounts] = useState<DemoAccount[]>([]);
+  const [authMode, setAuthMode] = useState<'roles' | 'credentials'>('roles');
   const [email, setEmail] = useState('elena.manager@meridian-labs.io');
   const [password, setPassword] = useState('EchoHive2026!');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -61,145 +106,261 @@ export function LoginView({ onAuthenticated }: LoginViewProps) {
   }
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] flex flex-col justify-between">
-      <header className="w-full border-b border-slate-200 bg-white px-8 py-4 flex items-center justify-between gap-8">
-        <span className="font-display text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0">
-          Echo Hive
-        </span>
-        <span className="text-xs text-slate-500 whitespace-nowrap shrink-0">
-          Meridian Labs Organizational Memory
-        </span>
-      </header>
+    <div className="min-h-screen flex items-center justify-center p-4 sm:p-8">
+      <div className="w-full max-w-6xl rounded-3xl overflow-hidden border border-[#DCC6A1] shadow-[0_24px_60px_rgba(12,51,32,0.16)] bg-[#FFFDF8] grid grid-cols-1 lg:grid-cols-12">
+        {/* Left Botanical Showcase Panel with Animated Connector Marquee */}
+        <section className="lg:col-span-7 relative bg-[#0C3320] text-[#FFF9EE] p-8 sm:p-10 flex flex-col justify-between gap-10 overflow-hidden">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -top-24 -left-24 w-96 h-96 rounded-full bg-[#216E46]/45 blur-3xl"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -bottom-24 -right-24 w-80 h-80 rounded-full bg-[#C47D41]/25 blur-3xl"
+          />
 
-      <main className="flex-1 flex items-center justify-center px-6 py-12">
-        <div className="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 gap-10 items-stretch">
-          {/* Left column: Value prop & Role-based demo sign-in */}
-          <section className="lg:col-span-7 flex flex-col justify-between bg-white border border-slate-200 rounded-xl p-8">
-            <div>
-              <p className="text-xs font-medium text-blue-700 mb-3">
-                Dataset-Level Access Control · Cited Retrieval · Decision Intelligence
-              </p>
-              <h1 className="font-display text-3xl font-bold tracking-tight text-slate-900 [text-wrap:balance] leading-tight">
-                Institutional memory that remembers why decisions happened.
-              </h1>
-              <p className="mt-3 text-sm text-slate-600 leading-relaxed max-w-xl">
-                Sign in with any Meridian Labs role below to inspect how access control filters chat citations,
-                sources, and the unified git-style Project History view before data reaches the LLM.
-              </p>
-
-              <div className="mt-8">
-                <h2 className="text-xs font-semibold text-slate-500 mb-3">
-                  Seeded Demo Accounts (One-Click Sign In)
-                </h2>
-                <div className="divide-y divide-slate-200 border border-slate-200 rounded-lg overflow-hidden">
-                  {accounts.map((acc) => (
-                    <button
-                      key={acc.id}
-                      type="button"
-                      disabled={loading}
-                      onClick={() => {
-                        setEmail(acc.email);
-                        setPassword('EchoHive2026!');
-                        submitLogin(acc.email, 'EchoHive2026!');
-                      }}
-                      className="w-full text-left px-4 py-3.5 bg-white hover:bg-slate-50 transition-colors flex items-center justify-between gap-4 focus-visible:outline-2 focus-visible:outline-blue-600"
-                    >
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2 text-sm">
-                          <span className="font-semibold text-slate-900">{acc.name}</span>
-                          <span className="text-slate-300" aria-hidden="true">·</span>
-                          <span className="font-mono text-xs text-blue-700 capitalize">{acc.role}</span>
-                          <span className="text-slate-300" aria-hidden="true">·</span>
-                          <span className="font-mono text-xs text-slate-500 truncate">{acc.email}</span>
-                        </div>
-                        <p className="mt-0.5 text-xs text-slate-500">
-                          {ROLE_DESCRIPTIONS[acc.role]}
-                        </p>
-                      </div>
-                      <span className="text-xs font-medium text-slate-700 flex items-center gap-1 whitespace-nowrap shrink-0">
-                        Sign in <ArrowRight className="w-3.5 h-3.5" />
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            <div className="mt-6 pt-5 border-t border-slate-100 flex items-center gap-2 text-xs text-slate-500">
-              <ShieldCheck className="w-4 h-4 text-slate-400 shrink-0" />
-              <span>
-                Session tokens are held strictly in browser memory and enforced server-side on every query.
+          <div className="relative z-10 space-y-6">
+            <div className="flex items-center justify-between gap-4">
+              <span className="font-display text-xl font-bold tracking-tight text-[#FFF9EE] whitespace-nowrap">
+                Echo Hive
+              </span>
+              <span className="text-xs font-mono text-[#B8D4C2] whitespace-nowrap">
+                Meridian Labs Workspace
               </span>
             </div>
-          </section>
 
-          {/* Right column: Standard credentials form */}
-          <section className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-8 flex flex-col justify-between">
-            <div>
-              <div className="flex items-center gap-2 text-slate-900 mb-6">
-                <Lock className="w-4 h-4 text-blue-700" />
-                <h2 className="font-display text-lg font-semibold">Sign in with credentials</h2>
+            <div className="space-y-4 pt-2">
+              <p className="text-xs font-medium text-[#A9D5B9] tracking-wide">
+                Dataset-Level Access Control · Cited Retrieval · Decision Intelligence
+              </p>
+              <h1 className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-[#FFF9EE] [text-wrap:balance] leading-tight">
+                Institutional memory that remembers why decisions happened.
+              </h1>
+              <p className="text-sm text-[#D6E7DC] leading-relaxed max-w-xl">
+                Connect documents, decision records, and project timelines under strict role-based
+                access control—surfacing forgotten precedents, resolving conflicts, and mapping
+                relationships before data ever reaches the model.
+              </p>
+            </div>
+          </div>
+
+          {/* Animated Knowledge & Security Marquee */}
+          <div className="relative z-10 space-y-4 py-2 eh-marquee-group" aria-label="Supported sources and security guarantees">
+            <div className="relative overflow-hidden">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-y-0 left-0 w-10 bg-gradient-to-r from-[#0C3320] to-transparent z-10"
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-y-0 right-0 w-10 bg-gradient-to-l from-[#0C3320] to-transparent z-10"
+              />
+              <div className="eh-marquee-track gap-6">
+                {[...KNOWLEDGE_ITEMS, ...KNOWLEDGE_ITEMS].map((item, idx) => {
+                  const Icon = item.icon;
+                  return (
+                    <div
+                      key={`${item.label}-${idx}`}
+                      className="inline-flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-[#13422B]/80 border border-[#1E5C3C] text-[#EEF7F1] shrink-0"
+                    >
+                      <Icon className="w-4 h-4 text-[#A9D5B9] shrink-0" />
+                      <span className="text-xs font-medium whitespace-nowrap">{item.label}</span>
+                    </div>
+                  );
+                })}
               </div>
+            </div>
 
+            <div className="relative overflow-hidden">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-y-0 left-0 w-10 bg-gradient-to-r from-[#0C3320] to-transparent z-10"
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-y-0 right-0 w-10 bg-gradient-to-l from-[#0C3320] to-transparent z-10"
+              />
+              <div className="eh-marquee-track-reverse gap-5">
+                {[...SECURITY_ITEMS, ...SECURITY_ITEMS].map((item, idx) => {
+                  const Icon = item.icon;
+                  return (
+                    <div
+                      key={`${item.label}-${idx}`}
+                      className="inline-flex items-center gap-2 text-xs text-[#B8D4C2] shrink-0"
+                    >
+                      <Icon className="w-3.5 h-3.5 text-[#E5C185] shrink-0" />
+                      <span className="font-mono whitespace-nowrap">{item.label}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          <div className="relative z-10 pt-5 border-t border-[#1A5236] flex items-center gap-2.5 text-xs text-[#B8D4C2]">
+            <ShieldCheck className="w-4 h-4 text-[#A9D5B9] shrink-0" />
+            <span>
+              Session tokens are held strictly in browser memory and enforced server-side on every query.
+            </span>
+          </div>
+        </section>
+
+        {/* Right Warm Ivory Authentication Panel */}
+        <section className="lg:col-span-5 bg-[#FFFDF8] p-8 sm:p-10 flex flex-col justify-between">
+          <div className="space-y-6">
+            <div>
+              <h2 className="font-display text-2xl font-bold text-[#162019]">Sign in</h2>
+              <p className="text-xs text-stone-600 mt-1">
+                Pick a Meridian Labs role for instant verification or sign in with credentials.
+              </p>
+            </div>
+
+            {/* Mode Switcher */}
+            <div
+              role="tablist"
+              aria-label="Sign-in method"
+              className="grid grid-cols-2 gap-1 p-1 bg-[#F5E7CE] rounded-xl"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={authMode === 'roles'}
+                onClick={() => {
+                  setAuthMode('roles');
+                  setError(null);
+                }}
+                className={`py-2 px-3 text-xs font-medium rounded-lg transition-colors whitespace-nowrap ${
+                  authMode === 'roles'
+                    ? 'bg-[#FFFDF8] text-[#09291B] shadow-xs'
+                    : 'text-stone-600 hover:text-stone-900'
+                }`}
+              >
+                Demo Roles
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={authMode === 'credentials'}
+                onClick={() => {
+                  setAuthMode('credentials');
+                  setError(null);
+                }}
+                className={`py-2 px-3 text-xs font-medium rounded-lg transition-colors whitespace-nowrap ${
+                  authMode === 'credentials'
+                    ? 'bg-[#FFFDF8] text-[#09291B] shadow-xs'
+                    : 'text-stone-600 hover:text-stone-900'
+                }`}
+              >
+                Email &amp; Password
+              </button>
+            </div>
+
+            {error && (
+              <div
+                role="alert"
+                className="text-xs text-red-900 bg-red-50 border border-red-200 rounded-xl px-3.5 py-2.5"
+              >
+                {error}
+              </div>
+            )}
+
+            {authMode === 'roles' ? (
+              <div className="space-y-2.5">
+                {accounts.map((acc) => (
+                  <button
+                    key={acc.id}
+                    type="button"
+                    disabled={loading}
+                    onClick={() => {
+                      setEmail(acc.email);
+                      setPassword('EchoHive2026!');
+                      submitLogin(acc.email, 'EchoHive2026!');
+                    }}
+                    className="group w-full text-left px-4 py-3.5 bg-[#FCF5E7]/75 hover:bg-[#F5E7CE]/80 border border-[#E5D3B3] hover:border-[#C9AF82] rounded-xl transition-colors flex items-center justify-between gap-3 focus-visible:outline-2 focus-visible:outline-[#0C3320] disabled:opacity-50"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5 text-sm">
+                        <span className="font-semibold text-[#162019]">{acc.name}</span>
+                        <span className="text-stone-400" aria-hidden="true">·</span>
+                        <span className={`font-mono text-xs capitalize font-medium ${ROLE_TONE[acc.role]}`}>
+                          {acc.role}
+                        </span>
+                      </div>
+                      <p className="text-xs text-stone-600 mt-0.5 line-clamp-1">
+                        {ROLE_DESCRIPTIONS[acc.role]}
+                      </p>
+                      <p className="font-mono text-[11px] text-stone-500 mt-0.5 truncate">
+                        {acc.email}
+                      </p>
+                    </div>
+                    <ArrowRight className="w-4 h-4 text-[#0C3320] shrink-0 transition-transform group-hover:translate-x-0.5" />
+                  </button>
+                ))}
+              </div>
+            ) : (
               <form onSubmit={handleFormSubmit} className="space-y-4">
                 <div>
-                  <label htmlFor="login-email" className="block text-xs font-medium text-slate-700 mb-1.5">
+                  <label htmlFor="login-email" className="block text-xs font-medium text-stone-700 mb-1.5">
                     Work Email
                   </label>
-                  <input
-                    id="login-email"
-                    type="email"
-                    autoComplete="username"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
-                    placeholder="name@meridian-labs.io"
-                  />
+                  <div className="relative">
+                    <Mail className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      id="login-email"
+                      type="email"
+                      autoComplete="username"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      className="w-full pl-10 pr-3.5 py-2.5 text-sm bg-[#FCF5E7] border border-[#DCC6A1] rounded-xl text-[#162019] placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-[#0C3320] focus:border-[#0C3320]"
+                      placeholder="name@meridian-labs.io"
+                    />
+                  </div>
                 </div>
 
                 <div>
-                  <label htmlFor="login-password" className="block text-xs font-medium text-slate-700 mb-1.5">
+                  <label htmlFor="login-password" className="block text-xs font-medium text-stone-700 mb-1.5">
                     Password
                   </label>
-                  <input
-                    id="login-password"
-                    type="password"
-                    autoComplete="current-password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
-                    placeholder="Enter password"
-                  />
-                </div>
-
-                {error && (
-                  <div role="alert" className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
-                    {error}
+                  <div className="relative">
+                    <Lock className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      id="login-password"
+                      type={showPassword ? 'text' : 'password'}
+                      autoComplete="current-password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      className="w-full pl-10 pr-10 py-2.5 text-sm bg-[#FCF5E7] border border-[#DCC6A1] rounded-xl text-[#162019] placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-[#0C3320] focus:border-[#0C3320]"
+                      placeholder="Enter your password"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((v) => !v)}
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-500 hover:text-[#0C3320] p-1"
+                    >
+                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
                   </div>
-                )}
+                </div>
 
                 <button
                   type="submit"
                   disabled={loading}
-                  className="w-full py-2.5 px-4 text-sm font-medium text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap"
+                  className="w-full py-2.5 px-4 text-sm font-semibold text-[#FFF9EE] bg-[#0C3320] hover:bg-[#082416] disabled:opacity-50 rounded-xl transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap"
                 >
-                  {loading ? 'Signing in...' : 'Sign in to Echo Hive'}
+                  <span>{loading ? 'Authenticating...' : 'Sign In to Echo Hive'}</span>
+                  <ArrowRight className="w-4 h-4" />
                 </button>
               </form>
-            </div>
+            )}
+          </div>
 
-            <div className="mt-8 pt-5 border-t border-slate-100 text-xs text-slate-500 space-y-1">
-              <p className="font-medium text-slate-700">Demo workspace password</p>
-              <p className="font-mono text-slate-600">EchoHive2026!</p>
-            </div>
-          </section>
-        </div>
-      </main>
-
-      <footer className="px-8 py-4 border-t border-slate-200 bg-white text-xs text-slate-500 flex items-center justify-between">
-        <span>Echo Hive · Project Echo</span>
-        <span>All answers require verified source citations</span>
-      </footer>
+          <div className="mt-8 pt-4 border-t border-[#EFE1C9] flex items-center justify-between gap-2 text-xs text-stone-500">
+            <span className="font-mono">Demo pass: EchoHive2026!</span>
+            <span>Role-scoped ACL active</span>
+          </div>
+        </section>
+      </div>
     </div>
   );
 }

@@ -27,16 +27,16 @@ const NODE_STYLES: Record<
   KnowledgeGraphNodeType,
   { fill: string; stroke: string; label: string }
 > = {
-  project: { fill: '#1D4ED8', stroke: '#1E3A8A', label: 'Project' },
+  project: { fill: '#0C3320', stroke: '#082416', label: 'Project' },
   decision: { fill: '#0F766E', stroke: '#115E59', label: 'Decision' },
-  problem: { fill: '#DC2626', stroke: '#991B1B', label: 'Problem' },
-  solution: { fill: '#16A34A', stroke: '#166534', label: 'Solution' },
-  deadline: { fill: '#D97706', stroke: '#92400E', label: 'Deadline' },
-  person: { fill: '#475569', stroke: '#1E293B', label: 'Person' },
-  event: { fill: '#0369A1', stroke: '#0C4A6E', label: 'Event' },
-  meeting: { fill: '#0369A1', stroke: '#0C4A6E', label: 'Meeting' },
-  file: { fill: '#64748B', stroke: '#334155', label: 'File' },
-  concept: { fill: '#6366F1', stroke: '#3730A3', label: 'Concept' },
+  problem: { fill: '#B91C1C', stroke: '#7F1D1D', label: 'Problem' },
+  solution: { fill: '#15803D', stroke: '#14532D', label: 'Solution' },
+  deadline: { fill: '#B45309', stroke: '#78350F', label: 'Deadline' },
+  person: { fill: '#57534E', stroke: '#292524', label: 'Person' },
+  event: { fill: '#0D9488', stroke: '#115E59', label: 'Event' },
+  meeting: { fill: '#0D9488', stroke: '#115E59', label: 'Meeting' },
+  file: { fill: '#78716C', stroke: '#44403C', label: 'File' },
+  concept: { fill: '#1E6B4B', stroke: '#0C3320', label: 'Concept' },
 };
 
 const TYPE_FILTERS: Array<{ id: 'all' | KnowledgeGraphNodeType; label: string }> = [
@@ -181,13 +181,13 @@ export function KnowledgeGraphView({ user, projects }: KnowledgeGraphViewProps) 
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl font-bold text-slate-900">Knowledge Graph</h1>
-          <p className="text-sm text-slate-600 mt-1">
+          <h1 className="font-display text-2xl font-bold text-[#162019]">Knowledge Graph</h1>
+          <p className="text-sm text-stone-600 mt-1">
             Interactive entity and decision relationship graph sourced from Cognee and filtered by your access scope.
           </p>
         </div>
         {graph && (
-          <div className="flex items-center gap-2 text-xs font-mono text-slate-500 tabular-nums whitespace-nowrap">
+          <div className="flex items-center gap-2 text-xs font-mono text-stone-500 tabular-nums whitespace-nowrap">
             <span>{graph.source === 'cognee_rest' ? 'Cognee REST' : 'Local ACL Graph'}</span>
             <span aria-hidden="true">·</span>
             <span>{filtered.nodes.length} nodes</span>
@@ -202,7 +202,7 @@ export function KnowledgeGraphView({ user, projects }: KnowledgeGraphViewProps) 
         <div
           role="group"
           aria-label="Filter graph entities by type"
-          className="inline-flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg"
+          className="inline-flex flex-wrap items-center gap-1 p-1 bg-[#F5E7CE] border border-[#E5D3B3] rounded-lg"
         >
           {TYPE_FILTERS.map((opt) => {
             const active = typeFilter === opt.id;
@@ -213,8 +213,8 @@ export function KnowledgeGraphView({ user, projects }: KnowledgeGraphViewProps) 
                 onClick={() => setTypeFilter(opt.id)}
                 className={`px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
                   active
-                    ? 'bg-white text-slate-900 shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-[#FFFDF8] text-[#09291B] shadow-xs'
+                    : 'text-stone-600 hover:text-[#162019]'
                 }`}
               >
                 {opt.label}
@@ -225,7 +225,7 @@ export function KnowledgeGraphView({ user, projects }: KnowledgeGraphViewProps) 
 
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-3.5 h-3.5 text-stone-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <label htmlFor="graph-search-input" className="sr-only">
               Search graph nodes
             </label>
@@ -235,7 +235,7 @@ export function KnowledgeGraphView({ user, projects }: KnowledgeGraphViewProps) 
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search nodes..."
-              className="pl-8 pr-3 py-1.5 text-xs border border-slate-300 rounded-lg bg-white text-slate-800 w-44 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+              className="pl-8 pr-3 py-1.5 text-xs border border-[#DCC6A1] rounded-lg bg-[#FCF5E7] text-[#162019] placeholder:text-stone-400 w-44 focus:outline-none focus:ring-2 focus:ring-[#0C3320]/20 focus:border-[#0C3320]"
             />
           </div>
 
@@ -246,7 +246,7 @@ export function KnowledgeGraphView({ user, projects }: KnowledgeGraphViewProps) 
             id="graph-project-filter"
             value={projectFilter}
             onChange={(e) => setProjectFilter(e.target.value)}
-            className="px-3 py-1.5 text-xs border border-slate-300 rounded-lg bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+            className="px-3 py-1.5 text-xs border border-[#DCC6A1] rounded-lg bg-[#FCF5E7] text-[#162019] focus:outline-none focus:ring-2 focus:ring-[#0C3320]/20 focus:border-[#0C3320]"
           >
             <option value="all">All Accessible Projects</option>
             {availableProjects.map((p) => (
@@ -256,12 +256,12 @@ export function KnowledgeGraphView({ user, projects }: KnowledgeGraphViewProps) 
             ))}
           </select>
 
-          <div className="inline-flex items-center border border-slate-200 rounded-lg bg-white overflow-hidden">
+          <div className="inline-flex items-center border border-[#DCC6A1] rounded-lg bg-[#FCF5E7] overflow-hidden">
             <button
               type="button"
               aria-label="Zoom out"
               onClick={() => setZoom((z) => Math.max(0.65, Number((z - 0.15).toFixed(2))))}
-              className="p-1.5 text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-colors"
+              className="p-1.5 text-[#0C3320] hover:bg-[#F5E7CE] transition-colors"
             >
               <ZoomOut className="w-3.5 h-3.5" />
             </button>
@@ -269,7 +269,7 @@ export function KnowledgeGraphView({ user, projects }: KnowledgeGraphViewProps) 
               type="button"
               aria-label="Zoom in"
               onClick={() => setZoom((z) => Math.min(1.8, Number((z + 0.15).toFixed(2))))}
-              className="p-1.5 text-slate-600 hover:bg-slate-50 hover:text-slate-900 border-l border-slate-200 transition-colors"
+              className="p-1.5 text-[#0C3320] hover:bg-[#F5E7CE] border-l border-[#DCC6A1] transition-colors"
             >
               <ZoomIn className="w-3.5 h-3.5" />
             </button>
@@ -277,7 +277,7 @@ export function KnowledgeGraphView({ user, projects }: KnowledgeGraphViewProps) 
               type="button"
               aria-label="Reset graph pan and zoom"
               onClick={handleResetView}
-              className="p-1.5 text-slate-600 hover:bg-slate-50 hover:text-slate-900 border-l border-slate-200 transition-colors"
+              className="p-1.5 text-[#0C3320] hover:bg-[#F5E7CE] border-l border-[#DCC6A1] transition-colors"
             >
               <RotateCcw className="w-3.5 h-3.5" />
             </button>
@@ -285,7 +285,7 @@ export function KnowledgeGraphView({ user, projects }: KnowledgeGraphViewProps) 
               type="button"
               aria-label="Refresh graph from Cognee"
               onClick={() => setReloadNonce((n) => n + 1)}
-              className="p-1.5 text-slate-600 hover:bg-slate-50 hover:text-slate-900 border-l border-slate-200 transition-colors"
+              className="p-1.5 text-[#0C3320] hover:bg-[#F5E7CE] border-l border-[#DCC6A1] transition-colors"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             </button>
@@ -294,7 +294,7 @@ export function KnowledgeGraphView({ user, projects }: KnowledgeGraphViewProps) 
       </div>
 
       {error && (
-        <div role="alert" className="bg-white border border-red-200 rounded-xl p-4 text-sm text-red-800">
+        <div role="alert" className="bg-[#FEF2F2] border border-red-200 rounded-xl p-4 text-sm text-red-900">
           {error}
         </div>
       )}
@@ -304,18 +304,18 @@ export function KnowledgeGraphView({ user, projects }: KnowledgeGraphViewProps) 
         <section
           aria-label="Knowledge graph canvas"
           data-testid="knowledge-graph-canvas"
-          className="bg-white border border-slate-200 rounded-xl overflow-hidden flex flex-col min-h-[540px]"
+          className="bg-[#FFFDF8] border border-[#E5D3B3] shadow-[0_2px_16px_rgba(186,142,66,0.08)] rounded-xl overflow-hidden flex flex-col min-h-[540px]"
         >
           {loading ? (
-            <div className="flex-1 flex items-center justify-center text-sm text-slate-500">
+            <div className="flex-1 flex items-center justify-center text-sm text-stone-500 bg-[#FCF5E7]">
               Loading knowledge graph...
             </div>
           ) : positionedNodes.length === 0 ? (
-            <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-2">
-              <p className="font-display text-base font-semibold text-slate-900">
+            <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-2 bg-[#FCF5E7]">
+              <p className="font-display text-base font-semibold text-[#162019]">
                 No graph nodes match your current filter
               </p>
-              <p className="text-sm text-slate-500">
+              <p className="text-sm text-stone-600">
                 Clear the search or entity filter to view all authorized knowledge graph entities.
               </p>
               <button
@@ -325,13 +325,13 @@ export function KnowledgeGraphView({ user, projects }: KnowledgeGraphViewProps) 
                   setProjectFilter('all');
                   setSearch('');
                 }}
-                className="mt-2 px-4 py-2 text-xs font-medium text-slate-700 border border-slate-300 hover:bg-slate-50 rounded-lg transition-colors"
+                className="mt-2 px-4 py-2 text-xs font-medium text-[#0C3320] bg-[#FFFDF8] border border-[#DCC6A1] hover:bg-[#F5E7CE] rounded-lg transition-colors"
               >
                 Reset Filters
               </button>
             </div>
           ) : (
-            <div className="relative flex-1 bg-[#FCFDFE]">
+            <div className="relative flex-1 bg-[#FCF5E7]">
               <svg
                 viewBox={`0 0 ${CANVAS_WIDTH} ${CANVAS_HEIGHT}`}
                 className={`w-full h-[540px] select-none ${dragOrigin ? 'cursor-grabbing' : 'cursor-grab'}`}
@@ -342,7 +342,7 @@ export function KnowledgeGraphView({ user, projects }: KnowledgeGraphViewProps) 
               >
                 <defs>
                   <pattern id="kg-dot-grid" width="24" height="24" patternUnits="userSpaceOnUse">
-                    <circle cx="1.5" cy="1.5" r="1" fill="#E2E8F0" />
+                    <circle cx="1.5" cy="1.5" r="1" fill="#DFCCA9" />
                   </pattern>
                   <marker
                     id="kg-arrow"
@@ -353,7 +353,7 @@ export function KnowledgeGraphView({ user, projects }: KnowledgeGraphViewProps) 
                     markerHeight="6"
                     orient="auto-start-reverse"
                   >
-                    <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="#94A3B8" />
+                    <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="#B89F73" />
                   </marker>
                   <marker
                     id="kg-arrow-active"
@@ -364,7 +364,7 @@ export function KnowledgeGraphView({ user, projects }: KnowledgeGraphViewProps) 
                     markerHeight="6"
                     orient="auto-start-reverse"
                   >
-                    <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="#1D4ED8" />
+                    <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="#0C3320" />
                   </marker>
                 </defs>
 
@@ -397,11 +397,11 @@ export function KnowledgeGraphView({ user, projects }: KnowledgeGraphViewProps) 
                     const cy = my + (dx / len) * 18;
 
                     return (
-                      <g key={edge.id} style={{ opacity: isHighlighted ? 1 : hoveredNodeId ? 0.16 : 0.45 }}>
+                      <g key={edge.id} style={{ opacity: isHighlighted ? 1 : hoveredNodeId ? 0.16 : 0.5 }}>
                         <path
                           d={`M ${src.x} ${src.y} Q ${cx} ${cy} ${tgt.x} ${tgt.y}`}
                           fill="none"
-                          stroke={isActive ? '#1D4ED8' : '#CBD5E1'}
+                          stroke={isActive ? '#0C3320' : '#CBB692'}
                           strokeWidth={isActive ? 2 : 1.35}
                           markerEnd={isActive ? 'url(#kg-arrow-active)' : 'url(#kg-arrow)'}
                         />
@@ -412,9 +412,9 @@ export function KnowledgeGraphView({ user, projects }: KnowledgeGraphViewProps) 
                             textAnchor="middle"
                             fontSize="9.5"
                             fontWeight={isActive ? 600 : 500}
-                            fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
-                            fill={isActive ? '#1E3A8A' : '#64748B'}
-                            stroke="#FCFDFE"
+                            fontFamily="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace"
+                            fill={isActive ? '#0C3320' : '#57534E'}
+                            stroke="#FCF5E7"
                             strokeWidth="3.5"
                             paintOrder="stroke"
                             className="pointer-events-none"
@@ -458,7 +458,7 @@ export function KnowledgeGraphView({ user, projects }: KnowledgeGraphViewProps) 
                           <circle
                             r={radius + 6}
                             fill="none"
-                            stroke="#1D4ED8"
+                            stroke="#0C3320"
                             strokeWidth="2"
                             strokeDasharray="3 3"
                           />
@@ -466,7 +466,7 @@ export function KnowledgeGraphView({ user, projects }: KnowledgeGraphViewProps) 
                         <circle
                           r={radius}
                           fill={style.fill}
-                          stroke={isSelected ? '#0F172A' : '#FFFFFF'}
+                          stroke={isSelected ? '#162019' : '#FFFDF8'}
                           strokeWidth={isSelected ? 2.5 : 2}
                         />
                         <text
@@ -474,8 +474,8 @@ export function KnowledgeGraphView({ user, projects }: KnowledgeGraphViewProps) 
                           textAnchor="middle"
                           fontSize="11.5"
                           fontWeight={isSelected || node.type === 'project' ? 600 : 500}
-                          fill="#0F172A"
-                          stroke="#FCFDFE"
+                          fill="#162019"
+                          stroke="#FCF5E7"
                           strokeWidth="3.5"
                           paintOrder="stroke"
                           className="pointer-events-none"
@@ -486,8 +486,8 @@ export function KnowledgeGraphView({ user, projects }: KnowledgeGraphViewProps) 
                           y={radius + 29}
                           textAnchor="middle"
                           fontSize="9.5"
-                          fill="#64748B"
-                          stroke="#FCFDFE"
+                          fill="#57534E"
+                          stroke="#FCF5E7"
                           strokeWidth="3"
                           paintOrder="stroke"
                           className="pointer-events-none"
@@ -503,7 +503,7 @@ export function KnowledgeGraphView({ user, projects }: KnowledgeGraphViewProps) 
           )}
 
           {/* Quiet Legend & Source Footer */}
-          <div className="px-4 py-3 border-t border-slate-100 bg-white flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500">
+          <div className="px-4 py-3 border-t border-[#EFE1C9] bg-[#FFFDF8] flex flex-wrap items-center justify-between gap-3 text-xs text-stone-600">
             <div className="flex flex-wrap items-center gap-4">
               {(['project', 'decision', 'problem', 'solution', 'deadline', 'person'] as KnowledgeGraphNodeType[]).map(
                 (t) => (
@@ -519,7 +519,7 @@ export function KnowledgeGraphView({ user, projects }: KnowledgeGraphViewProps) 
               )}
             </div>
             {graph && (
-              <span className="whitespace-nowrap">
+              <span className="whitespace-nowrap text-stone-500">
                 {graph.source === 'cognee_rest'
                   ? 'Live Cognee REST graph'
                   : 'Local ACL graph (Cognee offline)'}
@@ -531,32 +531,34 @@ export function KnowledgeGraphView({ user, projects }: KnowledgeGraphViewProps) 
         {/* Node Inspector Sidebar */}
         <aside
           aria-label="Selected entity details"
-          className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col gap-5"
+          className="bg-[#FFFDF8] border border-[#E5D3B3] shadow-[0_2px_16px_rgba(186,142,66,0.08)] rounded-xl p-5 flex flex-col gap-5"
         >
           {selectedNode ? (
             <>
               <div className="space-y-1.5">
-                <p className="text-xs text-slate-500">
-                  <span>{(NODE_STYLES[selectedNode.type] || NODE_STYLES.concept).label}</span>
+                <p className="text-xs text-stone-500">
+                  <span className="font-medium text-[#0C3320]">
+                    {(NODE_STYLES[selectedNode.type] || NODE_STYLES.concept).label}
+                  </span>
                   <span aria-hidden="true"> · </span>
                   <span>{projectNameById.get(selectedNode.projectId) || selectedNode.projectId}</span>
                 </p>
-                <h2 className="font-display text-base font-semibold text-slate-900 leading-snug">
+                <h2 className="font-display text-base font-semibold text-[#162019] leading-snug">
                   {selectedNode.label}
                 </h2>
                 {selectedNode.description && (
-                  <p className="text-xs text-slate-600 leading-relaxed pt-1">
+                  <p className="text-xs text-stone-600 leading-relaxed pt-1">
                     {selectedNode.description}
                   </p>
                 )}
               </div>
 
-              <div className="pt-4 border-t border-slate-100 space-y-2.5 flex-1">
-                <h3 className="text-xs font-semibold text-slate-700">
+              <div className="pt-4 border-t border-[#EFE1C9] space-y-2.5 flex-1">
+                <h3 className="text-xs font-semibold text-stone-700">
                   Connections ({selectedConnections.length})
                 </h3>
                 {selectedConnections.length === 0 ? (
-                  <p className="text-xs text-slate-500">No visible relationships under current filters.</p>
+                  <p className="text-xs text-stone-500">No visible relationships under current filters.</p>
                 ) : (
                   <ul className="space-y-1.5">
                     {selectedConnections.map(({ edge, direction, other }) => (
@@ -564,13 +566,13 @@ export function KnowledgeGraphView({ user, projects }: KnowledgeGraphViewProps) 
                         <button
                           type="button"
                           onClick={() => other && setSelectedNodeId(other.id)}
-                          className="w-full text-left px-2.5 py-2 rounded-lg hover:bg-slate-50 transition-colors border border-slate-100"
+                          className="w-full text-left px-2.5 py-2 rounded-lg hover:bg-[#FCF5E7] transition-colors border border-[#EFE1C9] hover:border-[#DCC6A1]"
                         >
-                          <p className="font-mono text-[10px] text-slate-500">
+                          <p className="font-mono text-[10px] text-stone-500">
                             {direction === 'out' ? '→ ' : '← '}
                             {edge.label.replace(/_/g, ' ')}
                           </p>
-                          <p className="text-xs font-medium text-slate-900 truncate mt-0.5">
+                          <p className="text-xs font-medium text-[#162019] truncate mt-0.5">
                             {other?.label}
                           </p>
                         </button>
@@ -581,14 +583,14 @@ export function KnowledgeGraphView({ user, projects }: KnowledgeGraphViewProps) 
               </div>
 
               {selectedNode.sourceDocIds.length > 0 && (
-                <div className="pt-4 border-t border-slate-100 text-xs text-slate-500 font-mono tabular-nums">
+                <div className="pt-4 border-t border-[#EFE1C9] text-xs text-stone-500 font-mono tabular-nums">
                   Linked sources: {selectedNode.sourceDocIds.join(', ')}
                 </div>
               )}
             </>
           ) : (
-            <div className="space-y-2 text-xs text-slate-500">
-              <h2 className="font-display text-sm font-semibold text-slate-900">Entity Details</h2>
+            <div className="space-y-2 text-xs text-stone-500">
+              <h2 className="font-display text-sm font-semibold text-[#162019]">Entity Details</h2>
               <p>Select any node on the graph to inspect its description and connected relationships.</p>
             </div>
           )}

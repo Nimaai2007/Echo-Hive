@@ -65,32 +65,32 @@ function getChangeMeta(changeType: DecisionChangeType, conflictStatus?: 'open' |
     case 'superseded':
       return {
         label: 'Superseded',
-        textClass: 'text-amber-800',
-        headerBg: 'bg-amber-50/70',
+        textClass: 'text-amber-900',
+        headerBg: 'bg-amber-50/80',
       };
     case 'conflicting':
       return conflictStatus === 'resolved'
         ? {
             label: 'Resolved Conflict',
-            textClass: 'text-emerald-800',
-            headerBg: 'bg-emerald-50/60',
+            textClass: 'text-emerald-900',
+            headerBg: 'bg-emerald-50/70',
           }
         : {
             label: 'Open Conflict',
-            textClass: 'text-red-800',
-            headerBg: 'bg-red-50/70',
+            textClass: 'text-red-900',
+            headerBg: 'bg-red-50/80',
           };
     case 'extended':
       return {
         label: 'Extended',
-        textClass: 'text-blue-800',
-        headerBg: 'bg-blue-50/60',
+        textClass: 'text-teal-900',
+        headerBg: 'bg-[#EAF4EE]/80',
       };
     case 'new':
       return {
         label: 'New Decision',
-        textClass: 'text-emerald-800',
-        headerBg: 'bg-emerald-50/60',
+        textClass: 'text-emerald-900',
+        headerBg: 'bg-emerald-50/70',
       };
   }
 }
@@ -137,35 +137,35 @@ function SideBySideDiffCard({
   const changedFields = fieldDeltas.filter((f) => f.changed);
 
   return (
-    <article className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+    <article className="bg-[#FFFDF8] border border-[#E5D3B3] shadow-[0_2px_16px_rgba(186,142,66,0.08)] rounded-xl overflow-hidden">
       {/* Header strip */}
-      <div className={`px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 ${meta.headerBg}`}>
+      <div className={`px-5 py-3.5 border-b border-[#E5D3B3] flex flex-wrap items-center justify-between gap-3 ${meta.headerBg}`}>
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <span className={`font-semibold ${meta.textClass}`}>{meta.label}</span>
-            <span aria-hidden="true" className="text-slate-400">·</span>
-            <span className="font-medium text-slate-900">{title}</span>
-            <span aria-hidden="true" className="text-slate-400">·</span>
-            <span className="font-mono tabular-nums text-slate-500">
+            <span aria-hidden="true" className="text-stone-400">·</span>
+            <span className="font-medium text-[#162019]">{title}</span>
+            <span aria-hidden="true" className="text-stone-400">·</span>
+            <span className="font-mono tabular-nums text-stone-600">
               {previousDecision ? `${formatDate(previousDecision.date)} → ${formatDate(newDecision.date)}` : formatDate(newDecision.date)}
             </span>
           </div>
-          <p className="text-xs text-slate-600 mt-1">{reason}</p>
+          <p className="text-xs text-stone-600 mt-1">{reason}</p>
         </div>
 
         <div className="flex items-center gap-4 text-xs font-mono tabular-nums shrink-0">
           {previousDecision && (
             <div className="flex items-center gap-2">
-              <span className="text-red-700">-{summaryDiff.removedWords} removed</span>
-              <span aria-hidden="true" className="text-slate-300">/</span>
-              <span className="text-emerald-700">+{summaryDiff.addedWords} added</span>
+              <span className="text-red-800">-{summaryDiff.removedWords} removed</span>
+              <span aria-hidden="true" className="text-stone-300">/</span>
+              <span className="text-emerald-800">+{summaryDiff.addedWords} added</span>
             </div>
           )}
           {onCompareCustom && previousDecision && (
             <button
               type="button"
               onClick={() => onCompareCustom(previousDecision.id, newDecision.id)}
-              className="font-sans text-xs font-medium text-blue-700 hover:text-blue-900 underline underline-offset-2 whitespace-nowrap"
+              className="font-sans text-xs font-medium text-[#0C3320] hover:text-[#14472E] underline underline-offset-2 whitespace-nowrap"
             >
               Inspect in Custom Compare
             </button>
@@ -174,15 +174,15 @@ function SideBySideDiffCard({
       </div>
 
       {/* Side-by-Side Comparison Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 divide-y lg:divide-y-0 lg:divide-x divide-slate-200">
+      <div className="grid grid-cols-1 lg:grid-cols-2 divide-y lg:divide-y-0 lg:divide-x divide-[#E5D3B3]">
         {/* Left Pane: Previous Decision */}
-        <div className="p-5 space-y-3 bg-slate-50/40">
+        <div className="p-5 space-y-3 bg-[#FCF5E7]/65">
           <div className="flex items-center justify-between gap-2 text-xs">
-            <span className="font-semibold text-slate-700">
+            <span className="font-semibold text-stone-700">
               Previous Decision {previousDecision ? '(Removed / Replaced)' : ''}
             </span>
             {previousDecision && (
-              <span className="font-mono text-slate-500 tabular-nums capitalize">
+              <span className="font-mono text-stone-500 tabular-nums capitalize">
                 {previousDecision.status} · {formatDate(previousDecision.date)}
               </span>
             )}
@@ -191,25 +191,25 @@ function SideBySideDiffCard({
           {previousDecision ? (
             <>
               <div>
-                <h3 className="font-display text-sm font-semibold text-slate-900">
+                <h3 className="font-display text-sm font-semibold text-[#162019]">
                   {previousDecision.title}
                 </h3>
-                <p className="text-xs text-slate-500 mt-0.5">
+                <p className="text-xs text-stone-500 mt-0.5">
                   Owner: {previousDecision.owner} · Source: {previousDecision.sourceTitle}
                 </p>
               </div>
 
               <div className="space-y-1">
-                <p className="text-xs font-medium text-slate-500">Decision Summary</p>
-                <p className="text-sm leading-relaxed text-slate-700">
+                <p className="text-xs font-medium text-stone-500">Decision Summary</p>
+                <p className="text-sm leading-relaxed text-stone-700">
                   {renderHighlightedSegments(summaryDiff.left, 'left')}
                 </p>
               </div>
 
               {hasRationale && (
-                <div className="space-y-1 pt-2 border-t border-slate-200/70">
-                  <p className="text-xs font-medium text-slate-500">Rationale</p>
-                  <p className="text-xs leading-relaxed text-slate-600">
+                <div className="space-y-1 pt-2 border-t border-[#EFE1C9]">
+                  <p className="text-xs font-medium text-stone-500">Rationale</p>
+                  <p className="text-xs leading-relaxed text-stone-600">
                     {previousDecision.rationale
                       ? renderHighlightedSegments(rationaleDiff.left, 'left')
                       : 'No rationale recorded in prior decision.'}
@@ -218,46 +218,46 @@ function SideBySideDiffCard({
               )}
 
               {previousDecision.alternatives.length > 0 && (
-                <div className="pt-2 border-t border-slate-200/70 text-xs text-slate-600">
-                  <span className="font-medium text-slate-500">Alternatives considered: </span>
+                <div className="pt-2 border-t border-[#EFE1C9] text-xs text-stone-600">
+                  <span className="font-medium text-stone-500">Alternatives considered: </span>
                   {previousDecision.alternatives.join(' · ')}
                 </div>
               )}
 
-              <p className="text-[11px] font-mono text-slate-400 truncate pt-1">
+              <p className="text-[11px] font-mono text-stone-400 truncate pt-1">
                 {previousDecision.sourceUri}
               </p>
             </>
           ) : (
-            <div className="py-8 text-xs text-slate-500 leading-relaxed">
-              No previous decision recorded on <span className="font-medium text-slate-700">{title}</span>. This entry establishes the initial baseline decision for this topic.
+            <div className="py-8 text-xs text-stone-500 leading-relaxed">
+              No previous decision recorded on <span className="font-medium text-stone-700">{title}</span>. This entry establishes the initial baseline decision for this topic.
             </div>
           )}
         </div>
 
         {/* Right Pane: Newly Added / Updated Decision */}
-        <div className="p-5 space-y-3 bg-white">
+        <div className="p-5 space-y-3 bg-[#FFFDF8]">
           <div className="flex items-center justify-between gap-2 text-xs">
-            <span className="font-semibold text-slate-900">
+            <span className="font-semibold text-[#162019]">
               {previousDecision ? 'New / Updated Decision (Added)' : 'Newly Added Decision'}
             </span>
-            <span className="font-mono text-slate-500 tabular-nums capitalize">
+            <span className="font-mono text-stone-500 tabular-nums capitalize">
               {newDecision.status} · {formatDate(newDecision.date)}
             </span>
           </div>
 
           <div>
-            <h3 className="font-display text-sm font-semibold text-slate-900">
+            <h3 className="font-display text-sm font-semibold text-[#162019]">
               {newDecision.title}
             </h3>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <p className="text-xs text-stone-500 mt-0.5">
               Owner: {newDecision.owner} · Source: {newDecision.sourceTitle}
             </p>
           </div>
 
           <div className="space-y-1">
-            <p className="text-xs font-medium text-slate-500">Decision Summary</p>
-            <p className="text-sm leading-relaxed text-slate-800">
+            <p className="text-xs font-medium text-stone-500">Decision Summary</p>
+            <p className="text-sm leading-relaxed text-[#162019]">
               {previousDecision
                 ? renderHighlightedSegments(summaryDiff.right, 'right')
                 : newDecision.summary}
@@ -265,9 +265,9 @@ function SideBySideDiffCard({
           </div>
 
           {hasRationale && (
-            <div className="space-y-1 pt-2 border-t border-slate-100">
-              <p className="text-xs font-medium text-slate-500">Rationale</p>
-              <p className="text-xs leading-relaxed text-slate-700">
+            <div className="space-y-1 pt-2 border-t border-[#EFE1C9]">
+              <p className="text-xs font-medium text-stone-500">Rationale</p>
+              <p className="text-xs leading-relaxed text-stone-700">
                 {newDecision.rationale
                   ? previousDecision
                     ? renderHighlightedSegments(rationaleDiff.right, 'right')
@@ -278,13 +278,13 @@ function SideBySideDiffCard({
           )}
 
           {newDecision.alternatives.length > 0 && (
-            <div className="pt-2 border-t border-slate-100 text-xs text-slate-700">
-              <span className="font-medium text-slate-500">Alternatives considered: </span>
+            <div className="pt-2 border-t border-[#EFE1C9] text-xs text-stone-700">
+              <span className="font-medium text-stone-500">Alternatives considered: </span>
               {newDecision.alternatives.join(' · ')}
             </div>
           )}
 
-          <p className="text-[11px] font-mono text-slate-400 truncate pt-1">
+          <p className="text-[11px] font-mono text-stone-400 truncate pt-1">
             {newDecision.sourceUri}
           </p>
         </div>
@@ -292,16 +292,16 @@ function SideBySideDiffCard({
 
       {/* Field-level metadata delta footer */}
       {(changedFields.length > 0 || resolutionNote) && (
-        <div className="px-5 py-3 border-t border-slate-200 bg-slate-50/70 space-y-2 text-xs">
+        <div className="px-5 py-3 border-t border-[#E5D3B3] bg-[#FCF3E3]/70 space-y-2 text-xs">
           {changedFields.length > 0 && (
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-slate-600">
-              <span className="font-semibold text-slate-700">Changed metadata:</span>
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-stone-600">
+              <span className="font-semibold text-stone-700">Changed metadata:</span>
               {changedFields.map((delta) => (
                 <span key={delta.field} className="inline-flex items-center gap-1.5">
-                  <span className="text-slate-500">{delta.field}:</span>
-                  <span className="text-red-700 line-through">{delta.previousValue}</span>
-                  <span aria-hidden="true" className="text-slate-400">→</span>
-                  <span className="text-emerald-800 font-medium">{delta.newValue}</span>
+                  <span className="text-stone-500">{delta.field}:</span>
+                  <span className="text-red-800 line-through">{delta.previousValue}</span>
+                  <span aria-hidden="true" className="text-stone-400">→</span>
+                  <span className="text-emerald-900 font-medium">{delta.newValue}</span>
                 </span>
               ))}
             </div>
@@ -415,7 +415,7 @@ export function DecisionsView({ user, projects }: DecisionsViewProps) {
 
   if (projects.length === 0) {
     return (
-      <div className="bg-white border border-slate-200 rounded-xl p-8 text-sm text-slate-600">
+      <div className="bg-[#FFFDF8] border border-[#E5D3B3] shadow-[0_2px_16px_rgba(186,142,66,0.08)] rounded-xl p-8 text-sm text-stone-600">
         You do not have access to any projects yet. Ask an Admin to assign project membership.
       </div>
     );
@@ -426,8 +426,8 @@ export function DecisionsView({ user, projects }: DecisionsViewProps) {
       {/* Page Header */}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl font-bold text-slate-900">Decisions</h1>
-          <p className="text-sm text-slate-600 mt-1">
+          <h1 className="font-display text-2xl font-bold text-[#162019]">Decisions</h1>
+          <p className="text-sm text-stone-600 mt-1">
             Compare previous decisions against newly added, extended, or conflicting decisions with highlighted text and metadata changes.
           </p>
         </div>
@@ -436,7 +436,7 @@ export function DecisionsView({ user, projects }: DecisionsViewProps) {
         <div
           role="tablist"
           aria-label="Decision comparison mode"
-          className="inline-flex items-center gap-1 p-1 bg-slate-200/70 rounded-lg shrink-0"
+          className="inline-flex items-center gap-1 p-1 bg-[#F5E7CE] border border-[#E5D3B3] rounded-lg shrink-0"
         >
           <button
             type="button"
@@ -445,8 +445,8 @@ export function DecisionsView({ user, projects }: DecisionsViewProps) {
             onClick={() => setViewMode('feed')}
             className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
               viewMode === 'feed'
-                ? 'bg-white text-slate-900 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
+                ? 'bg-[#FFFDF8] text-[#09291B] shadow-xs'
+                : 'text-stone-600 hover:text-[#162019]'
             }`}
           >
             Evolution Feed
@@ -458,8 +458,8 @@ export function DecisionsView({ user, projects }: DecisionsViewProps) {
             onClick={() => setViewMode('compare')}
             className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
               viewMode === 'compare'
-                ? 'bg-white text-slate-900 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
+                ? 'bg-[#FFFDF8] text-[#09291B] shadow-xs'
+                : 'text-stone-600 hover:text-[#162019]'
             }`}
           >
             Custom Compare
@@ -471,7 +471,7 @@ export function DecisionsView({ user, projects }: DecisionsViewProps) {
       <div
         role="tablist"
         aria-label="Accessible project tabs"
-        className="border-b border-slate-200 flex items-center gap-6 overflow-x-auto"
+        className="border-b border-[#DCC6A1] flex items-center gap-6 overflow-x-auto"
       >
         {projects.map((proj) => {
           const active = proj.id === selectedProjectId;
@@ -488,8 +488,8 @@ export function DecisionsView({ user, projects }: DecisionsViewProps) {
               }}
               className={`pb-3 text-sm font-medium border-b-2 transition-colors whitespace-nowrap shrink-0 ${
                 active
-                  ? 'border-blue-700 text-blue-800'
-                  : 'border-transparent text-slate-600 hover:text-slate-900 hover:border-slate-300'
+                  ? 'border-[#0C3320] text-[#09291B]'
+                  : 'border-transparent text-stone-600 hover:text-[#162019] hover:border-[#C9AF82]'
               }`}
             >
               {proj.name}
@@ -505,7 +505,7 @@ export function DecisionsView({ user, projects }: DecisionsViewProps) {
       )}
 
       {loading && !data && (
-        <div className="bg-white border border-slate-200 rounded-xl p-6 text-sm text-slate-500">
+        <div className="bg-[#FFFDF8] border border-[#E5D3B3] rounded-xl p-6 text-sm text-stone-500">
           Loading decision comparisons...
         </div>
       )}
@@ -513,34 +513,34 @@ export function DecisionsView({ user, projects }: DecisionsViewProps) {
       {data && (
         <>
           {/* Compact Summary Metric Strip */}
-          <div className="bg-white border border-slate-200 rounded-xl px-5 py-4 grid grid-cols-2 sm:grid-cols-5 gap-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-100">
+          <div className="bg-[#FFFDF8] border border-[#E5D3B3] shadow-[0_2px_16px_rgba(186,142,66,0.08)] rounded-xl px-5 py-4 grid grid-cols-2 sm:grid-cols-5 gap-4 divide-y sm:divide-y-0 sm:divide-x divide-[#EFE1C9]">
             <div className="pt-1 sm:pt-0">
-              <p className="text-xs text-slate-500">Total Decisions</p>
-              <p className="font-mono text-xl font-semibold text-slate-900 tabular-nums mt-0.5">
+              <p className="text-xs text-stone-500">Total Decisions</p>
+              <p className="font-mono text-xl font-semibold text-[#162019] tabular-nums mt-0.5">
                 {data.counts.totalDecisions}
               </p>
             </div>
             <div className="pt-2 sm:pt-0 sm:pl-4">
-              <p className="text-xs text-slate-500">Superseded</p>
-              <p className="font-mono text-xl font-semibold text-amber-700 tabular-nums mt-0.5">
+              <p className="text-xs text-stone-500">Superseded</p>
+              <p className="font-mono text-xl font-semibold text-amber-800 tabular-nums mt-0.5">
                 {data.counts.superseded}
               </p>
             </div>
             <div className="pt-2 sm:pt-0 sm:pl-4">
-              <p className="text-xs text-slate-500">Conflicts</p>
-              <p className="font-mono text-xl font-semibold text-red-700 tabular-nums mt-0.5">
+              <p className="text-xs text-stone-500">Conflicts</p>
+              <p className="font-mono text-xl font-semibold text-red-800 tabular-nums mt-0.5">
                 {data.counts.conflicting}
               </p>
             </div>
             <div className="pt-2 sm:pt-0 sm:pl-4">
-              <p className="text-xs text-slate-500">Extended</p>
-              <p className="font-mono text-xl font-semibold text-blue-700 tabular-nums mt-0.5">
+              <p className="text-xs text-stone-500">Extended</p>
+              <p className="font-mono text-xl font-semibold text-teal-800 tabular-nums mt-0.5">
                 {data.counts.extended}
               </p>
             </div>
             <div className="pt-2 sm:pt-0 sm:pl-4">
-              <p className="text-xs text-slate-500">Newly Added</p>
-              <p className="font-mono text-xl font-semibold text-emerald-700 tabular-nums mt-0.5">
+              <p className="text-xs text-stone-500">Newly Added</p>
+              <p className="font-mono text-xl font-semibold text-emerald-800 tabular-nums mt-0.5">
                 {data.counts.newlyAdded}
               </p>
             </div>
@@ -550,7 +550,7 @@ export function DecisionsView({ user, projects }: DecisionsViewProps) {
             <div className="space-y-4">
               {/* Filter Bar + Search */}
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg">
+                <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-[#F5E7CE] border border-[#E5D3B3] rounded-lg">
                   {(
                     [
                       { id: 'all', label: `All (${data.comparisons.length})` },
@@ -566,8 +566,8 @@ export function DecisionsView({ user, projects }: DecisionsViewProps) {
                       onClick={() => setChangeFilter(opt.id)}
                       className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap tabular-nums ${
                         changeFilter === opt.id
-                          ? 'bg-white text-slate-900 shadow-xs'
-                          : 'text-slate-600 hover:text-slate-900'
+                          ? 'bg-[#FFFDF8] text-[#09291B] shadow-xs'
+                          : 'text-stone-600 hover:text-[#162019]'
                       }`}
                     >
                       {opt.label}
@@ -576,25 +576,25 @@ export function DecisionsView({ user, projects }: DecisionsViewProps) {
                 </div>
 
                 <div className="relative w-full sm:w-72">
-                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <Search className="w-3.5 h-3.5 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type="search"
                     aria-label="Search decisions"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Filter by topic, decision, owner..."
-                    className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600"
+                    className="w-full pl-8 pr-3 py-1.5 text-xs bg-[#FFFDF8] border border-[#DCC6A1] rounded-lg text-[#162019] placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-[#0C3320]"
                   />
                 </div>
               </div>
 
               {/* Side-by-Side Comparison Cards */}
               {filteredComparisons.length === 0 ? (
-                <div className="bg-white border border-slate-200 rounded-xl p-8 text-center space-y-3">
-                  <p className="text-sm font-medium text-slate-800">
+                <div className="bg-[#FFFDF8] border border-[#E5D3B3] shadow-[0_2px_16px_rgba(186,142,66,0.08)] rounded-xl p-8 text-center space-y-3">
+                  <p className="text-sm font-medium text-[#162019]">
                     No decision comparisons match the current filter.
                   </p>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-stone-500">
                     Ingest a project folder with updated architecture decisions or clear active filters to view all decisions in {data.project.name}.
                   </p>
                   {(changeFilter !== 'all' || searchQuery.trim()) && (
@@ -604,7 +604,7 @@ export function DecisionsView({ user, projects }: DecisionsViewProps) {
                         setChangeFilter('all');
                         setSearchQuery('');
                       }}
-                      className="px-3 py-1.5 text-xs font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-lg transition-colors"
+                      className="px-3 py-1.5 text-xs font-medium text-[#0C3320] bg-[#FCF5E7] border border-[#DCC6A1] hover:bg-[#F5E7CE] rounded-lg transition-colors"
                     >
                       Reset filters
                     </button>
@@ -617,18 +617,18 @@ export function DecisionsView({ user, projects }: DecisionsViewProps) {
                       return (
                         <article
                           key={item.id}
-                          className="bg-white border border-slate-200 rounded-xl p-5 flex items-start gap-3"
+                          className="bg-[#FFFDF8] border border-[#E5D3B3] shadow-[0_2px_16px_rgba(186,142,66,0.08)] rounded-xl p-5 flex items-start gap-3"
                         >
-                          <Lock className="w-4 h-4 text-slate-500 mt-0.5 shrink-0" />
+                          <Lock className="w-4 h-4 text-stone-500 mt-0.5 shrink-0" />
                           <div className="space-y-1">
                             <div className="flex items-center gap-2 text-xs">
-                              <span className="font-semibold text-slate-800">Restricted Conflict</span>
-                              <span aria-hidden="true" className="text-slate-400">·</span>
-                              <span className="font-mono text-slate-500 tabular-nums">
+                              <span className="font-semibold text-[#162019]">Restricted Conflict</span>
+                              <span aria-hidden="true" className="text-stone-400">·</span>
+                              <span className="font-mono text-stone-500 tabular-nums">
                                 {formatDate(item.date)}
                               </span>
                             </div>
-                            <p className="text-sm text-slate-700">{item.reason}</p>
+                            <p className="text-sm text-stone-700">{item.reason}</p>
                           </div>
                         </article>
                       );
@@ -656,29 +656,29 @@ export function DecisionsView({ user, projects }: DecisionsViewProps) {
           ) : (
             /* Custom Two-Decision Manual Comparator */
             <section className="space-y-5" aria-label="Custom decision comparison">
-              <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+              <div className="bg-[#FFFDF8] border border-[#E5D3B3] shadow-[0_2px_16px_rgba(186,142,66,0.08)] rounded-xl p-5 space-y-4">
                 <div className="flex items-center gap-2">
-                  <GitCompareArrows className="w-4 h-4 text-blue-700" />
-                  <h2 className="font-display text-base font-semibold text-slate-900">
+                  <GitCompareArrows className="w-4 h-4 text-[#0C3320]" />
+                  <h2 className="font-display text-base font-semibold text-[#162019]">
                     Compare Any Two Decisions in {data.project.name}
                   </h2>
                 </div>
 
                 {data.decisions.length < 2 ? (
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-stone-500">
                     At least two accessible decisions in {data.project.name} are required for custom comparison. Ingest additional decision documents from the Sources &amp; Upload page to compare them here.
                   </p>
                 ) : (
                   <div className="grid grid-cols-1 lg:grid-cols-11 gap-3 items-end">
                     <div className="lg:col-span-5">
-                      <label htmlFor="compare-left-select" className="block text-xs font-medium text-slate-700 mb-1">
+                      <label htmlFor="compare-left-select" className="block text-xs font-medium text-stone-700 mb-1">
                         Decision A (Previous / Baseline)
                       </label>
                       <select
                         id="compare-left-select"
                         value={leftId}
                         onChange={(e) => setLeftId(e.target.value)}
-                        className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
+                        className="w-full px-3 py-2 text-xs bg-[#FCF5E7] border border-[#DCC6A1] rounded-lg text-[#162019]"
                       >
                         {data.decisions.map((d) => (
                           <option key={d.id} value={d.id}>
@@ -693,7 +693,7 @@ export function DecisionsView({ user, projects }: DecisionsViewProps) {
                         type="button"
                         onClick={handleSwapCompare}
                         aria-label="Swap compared decisions"
-                        className="inline-flex items-center justify-center gap-1 px-3 py-2 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap w-full lg:w-auto"
+                        className="inline-flex items-center justify-center gap-1 px-3 py-2 text-xs font-medium text-[#0C3320] bg-[#FCF5E7] border border-[#DCC6A1] hover:bg-[#F5E7CE] rounded-lg transition-colors whitespace-nowrap w-full lg:w-auto"
                       >
                         <ArrowLeftRight className="w-3.5 h-3.5" />
                         <span className="lg:hidden">Swap</span>
@@ -701,14 +701,14 @@ export function DecisionsView({ user, projects }: DecisionsViewProps) {
                     </div>
 
                     <div className="lg:col-span-5">
-                      <label htmlFor="compare-right-select" className="block text-xs font-medium text-slate-700 mb-1">
+                      <label htmlFor="compare-right-select" className="block text-xs font-medium text-stone-700 mb-1">
                         Decision B (New / Target)
                       </label>
                       <select
                         id="compare-right-select"
                         value={rightId}
                         onChange={(e) => setRightId(e.target.value)}
-                        className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
+                        className="w-full px-3 py-2 text-xs bg-[#FCF5E7] border border-[#DCC6A1] rounded-lg text-[#162019]"
                       >
                         {data.decisions.map((d) => (
                           <option key={d.id} value={d.id}>

@@ -89,9 +89,9 @@ export function ProjectHistoryGraph({
 
   if (nodes.length === 0) {
     return (
-      <div className="bg-white border border-slate-200 rounded-xl p-10 text-center space-y-2">
-        <p className="text-sm font-medium text-slate-800">No history nodes match the current filters.</p>
-        <p className="text-xs text-slate-500">
+      <div className="bg-[#FFFDF8] border border-[#E5D3B3] shadow-[0_2px_16px_rgba(186,142,66,0.08)] rounded-xl p-10 text-center space-y-2">
+        <p className="text-sm font-medium text-[#162019]">No history nodes match the current filters.</p>
+        <p className="text-xs text-stone-500">
           Clear one or more filters above, or ingest new documents on the Sources page.
         </p>
       </div>
@@ -171,36 +171,36 @@ export function ProjectHistoryGraph({
   return (
     <div
       data-testid="project-history-graph"
-      className="bg-white border border-slate-200 rounded-xl overflow-visible"
+      className="bg-[#FFFDF8] border border-[#E5D3B3] shadow-[0_2px_16px_rgba(186,142,66,0.08)] rounded-xl overflow-visible"
     >
       {/* Lane Legend Header */}
-      <div className="px-5 py-3 border-b border-slate-200 bg-slate-50/70 rounded-t-xl flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600">
+      <div className="px-5 py-3 border-b border-[#E5D3B3] bg-[#FCF3E3]/70 rounded-t-xl flex flex-wrap items-center justify-between gap-3 text-xs text-stone-600">
         <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5">
-          <span className="font-semibold text-slate-800">Initial (Oldest) → HEAD (Newest)</span>
+          <span className="font-semibold text-[#162019]">Initial (Oldest) → HEAD (Newest)</span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="inline-block w-3 h-0.5 bg-blue-700" aria-hidden="true" />
+            <span className="inline-block w-3 h-0.5 bg-[#0C3320]" aria-hidden="true" />
             <span>Main Lane</span>
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="inline-block w-3 h-0.5 bg-red-600" aria-hidden="true" />
+            <span className="inline-block w-3 h-0.5 bg-[#B91C1C]" aria-hidden="true" />
             <span>Open Conflict</span>
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="inline-block w-3 h-0.5 bg-emerald-600" aria-hidden="true" />
+            <span className="inline-block w-3 h-0.5 bg-[#15803D]" aria-hidden="true" />
             <span>Resolved & Merged</span>
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="inline-block w-3 border-t-2 border-dashed border-violet-600" aria-hidden="true" />
+            <span className="inline-block w-3 border-t-2 border-dashed border-[#B45309]" aria-hidden="true" />
             <span>Echo Branch</span>
           </span>
         </div>
-        <span className="font-mono text-[11px] text-slate-500 tabular-nums">
+        <span className="font-mono text-[11px] text-stone-500 tabular-nums">
           {nodes.length} node{nodes.length === 1 ? '' : 's'} · {edges.length} edge{edges.length === 1 ? '' : 's'} · Hover node for details
         </span>
       </div>
 
       {/* Centered SVG Git-Graph Stage + Hover Pop-up Card */}
-      <div className="relative flex justify-center py-4 px-4 overflow-visible rounded-b-xl bg-white">
+      <div className="relative flex justify-center py-4 px-4 overflow-visible rounded-b-xl bg-[#FCF5E7]/55">
         <div
           className="relative mx-auto overflow-visible"
           style={{ width: SVG_WIDTH, height: totalHeight }}
@@ -214,9 +214,9 @@ export function ProjectHistoryGraph({
             className="block mx-auto select-none overflow-visible"
           >
             {/* Faint vertical lane guides */}
-            <line x1={LANE_X[0]} y1={16} x2={LANE_X[0]} y2={totalHeight - 16} stroke="#E2E8F0" strokeWidth={1} />
-            <line x1={LANE_X[1]} y1={16} x2={LANE_X[1]} y2={totalHeight - 16} stroke="#F1F5F9" strokeWidth={1} />
-            <line x1={LANE_X[2]} y1={16} x2={LANE_X[2]} y2={totalHeight - 16} stroke="#F1F5F9" strokeWidth={1} />
+            <line x1={LANE_X[0]} y1={16} x2={LANE_X[0]} y2={totalHeight - 16} stroke="#DFCCA9" strokeWidth={1} />
+            <line x1={LANE_X[1]} y1={16} x2={LANE_X[1]} y2={totalHeight - 16} stroke="#ECE0C9" strokeWidth={1} />
+            <line x1={LANE_X[2]} y1={16} x2={LANE_X[2]} y2={totalHeight - 16} stroke="#ECE0C9" strokeWidth={1} />
 
             {/* Edges */}
             {edges.map((edge) => {
@@ -239,7 +239,8 @@ export function ProjectHistoryGraph({
                     y1={y1}
                     x2={x2}
                     y2={y2}
-                    stroke="#94A3B8"
+                    stroke="#0C3320"
+                    strokeOpacity={0.35}
                     strokeWidth={2.5}
                   />
                 );
@@ -254,7 +255,7 @@ export function ProjectHistoryGraph({
                     key={edge.id}
                     d={`M ${x1} ${y1} Q ${ctrlX} ${midY} ${x2} ${y2}`}
                     fill="none"
-                    stroke="#64748B"
+                    stroke="#78716C"
                     strokeWidth={1.75}
                     strokeDasharray="4 3"
                   />
@@ -264,10 +265,10 @@ export function ProjectHistoryGraph({
               if (edge.type === 'conflict_fork') {
                 const stroke =
                   edge.status === 'resolved'
-                    ? '#16A34A'
+                    ? '#15803D'
                     : edge.status === 'locked'
                       ? '#D97706'
-                      : '#DC2626';
+                      : '#B91C1C';
                 const midY = y1 + (y2 - y1) * 0.5;
                 return (
                   <path
@@ -288,7 +289,7 @@ export function ProjectHistoryGraph({
                     key={edge.id}
                     d={`M ${x1} ${y1} C ${x1} ${midY}, ${x2} ${midY}, ${x2} ${y2}`}
                     fill="none"
-                    stroke="#16A34A"
+                    stroke="#15803D"
                     strokeWidth={2.25}
                   />
                 );
@@ -301,7 +302,7 @@ export function ProjectHistoryGraph({
                     key={edge.id}
                     d={`M ${x1} ${y1} C ${x1 + 38} ${midY}, ${x2} ${midY}, ${x2} ${y2}`}
                     fill="none"
-                    stroke="#7C3AED"
+                    stroke="#B45309"
                     strokeWidth={2}
                     strokeDasharray="5 4"
                   />
@@ -316,7 +317,7 @@ export function ProjectHistoryGraph({
                     key={edge.id}
                     d={`M ${x1} ${y1} Q ${midX} ${midY} ${x2} ${y2}`}
                     fill="none"
-                    stroke="#9333EA"
+                    stroke="#0F766E"
                     strokeWidth={1.5}
                     strokeDasharray="2 3"
                   />
@@ -326,7 +327,7 @@ export function ProjectHistoryGraph({
               return null;
             })}
 
-            {/* Node Circles + Small 2-3 Word Light-Grey Labels */}
+            {/* Node Circles + Small 2-3 Word Labels */}
             {nodes.map((node, idx) => {
               const cx = LANE_X[node.lane];
               const cy = nodeCenterY(idx);
@@ -334,40 +335,40 @@ export function ProjectHistoryGraph({
               const hovered = node.id === hoveredNodeId;
               const shortLabel = formatShortNodeLabel(node.title, node.locked);
 
-              let fill = '#1D4ED8';
-              let stroke = '#1D4ED8';
+              let fill = '#0C3320';
+              let stroke = '#082416';
               let r = 7;
 
               if (node.kind === 'memory') {
                 if (node.status === 'superseded') {
-                  fill = '#FFFFFF';
-                  stroke = '#94A3B8';
+                  fill = '#FFFDF8';
+                  stroke = '#A8A29E';
                 } else if (node.unitType === 'deadline') {
                   fill = '#D97706';
                   stroke = '#B45309';
                 } else if (node.unitType === 'solution') {
-                  fill = '#16A34A';
-                  stroke = '#15803D';
+                  fill = '#15803D';
+                  stroke = '#166534';
                 } else if (node.unitType === 'problem') {
-                  fill = '#E11D48';
-                  stroke = '#BE123C';
+                  fill = '#B91C1C';
+                  stroke = '#991B1B';
                 }
               } else if (node.kind === 'conflict') {
                 if (node.status === 'resolved_conflict') {
-                  fill = '#16A34A';
-                  stroke = '#15803D';
+                  fill = '#15803D';
+                  stroke = '#166534';
                 } else {
-                  fill = '#DC2626';
-                  stroke = '#B91C1C';
+                  fill = '#B91C1C';
+                  stroke = '#991B1B';
                 }
                 r = 7.5;
               } else if (node.kind === 'locked_conflict') {
                 fill = '#FEF3C7';
-                stroke = '#D97706';
+                stroke = '#B45309';
                 r = 7.5;
               } else if (node.kind === 'echo') {
-                fill = '#7C3AED';
-                stroke = '#6D28D9';
+                fill = '#B45309';
+                stroke = '#92400E';
                 r = 7;
               }
 
@@ -375,7 +376,7 @@ export function ProjectHistoryGraph({
               const labelOnLeft = node.lane === 0;
               const labelX = labelOnLeft ? cx - 18 : cx + 18;
               const labelAnchor = labelOnLeft ? 'end' : 'start';
-              const labelFill = hovered || selected ? '#475569' : '#94A3B8';
+              const labelFill = hovered || selected ? '#162019' : '#78716C';
               const needsHalo = node.lane === 1;
 
               return (
@@ -386,7 +387,7 @@ export function ProjectHistoryGraph({
                       cy={cy}
                       r={activeRadius + 5}
                       fill="none"
-                      stroke={hovered ? stroke : '#2563EB'}
+                      stroke={hovered ? stroke : '#0C3320'}
                       strokeWidth={2}
                       opacity={hovered ? 0.35 : 0.45}
                     />
@@ -399,19 +400,19 @@ export function ProjectHistoryGraph({
                     stroke={stroke}
                     strokeWidth={2.25}
                   />
-                  {/* Small 2-3 word decision summary in light grey near the circle node */}
+                  {/* Small 2-3 word decision summary near the circle node */}
                   <text
                     x={labelX}
                     y={cy}
                     textAnchor={labelAnchor}
                     dominantBaseline="central"
                     fill={labelFill}
-                    opacity={node.status === 'superseded' && !hovered && !selected ? 0.78 : 1}
+                    opacity={node.status === 'superseded' && !hovered && !selected ? 0.72 : 1}
                     fontSize="11.5"
                     fontWeight={hovered || selected ? '600' : '500'}
                     textDecoration={node.status === 'superseded' ? 'line-through' : undefined}
                     paintOrder={needsHalo ? 'stroke' : undefined}
-                    stroke={needsHalo ? '#FFFFFF' : undefined}
+                    stroke={needsHalo ? '#FCF5E7' : undefined}
                     strokeWidth={needsHalo ? 3 : undefined}
                     strokeLinejoin={needsHalo ? 'round' : undefined}
                   >
@@ -422,9 +423,9 @@ export function ProjectHistoryGraph({
                       x={cx}
                       y={cy - 18}
                       textAnchor="middle"
-                      fill="#64748B"
+                      fill="#78716C"
                       fontSize="9"
-                      fontFamily="monospace"
+                      fontFamily="JetBrains Mono, monospace"
                     >
                       INIT
                     </text>
@@ -434,10 +435,10 @@ export function ProjectHistoryGraph({
                       x={cx}
                       y={cy + 22}
                       textAnchor="middle"
-                      fill="#1D4ED8"
+                      fill="#0C3320"
                       fontSize="9"
                       fontWeight="700"
-                      fontFamily="monospace"
+                      fontFamily="JetBrains Mono, monospace"
                     >
                       HEAD
                     </text>
@@ -474,7 +475,7 @@ export function ProjectHistoryGraph({
                   width: hitWidth,
                   height: 44,
                 }}
-                className="absolute z-10 rounded-full bg-transparent cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-600 focus-visible:outline-offset-1"
+                className="absolute z-10 rounded-full bg-transparent cursor-pointer focus-visible:outline-2 focus-visible:outline-[#0C3320] focus-visible:outline-offset-1"
               />
             );
           })}
@@ -500,38 +501,38 @@ export function ProjectHistoryGraph({
                 style={popupStyle}
                 onMouseEnter={cancelCloseHover}
                 onMouseLeave={scheduleCloseHover}
-                className={`absolute z-30 rounded-xl border p-4 shadow-xl shadow-slate-900/10 transition-opacity ${
+                className={`absolute z-30 rounded-xl border p-4 shadow-xl shadow-[#162019]/12 transition-opacity ${
                   selected
-                    ? 'bg-blue-50/95 border-blue-200'
+                    ? 'bg-[#EAF4EE]/98 border-[#9FC4AD]'
                     : isSuperseded
-                      ? 'bg-slate-50/95 border-slate-200'
-                      : 'bg-white border-slate-200'
+                      ? 'bg-[#FCF5E7]/98 border-[#E5D3B3]'
+                      : 'bg-[#FFFDF8] border-[#DCC6A1]'
                 }`}
               >
                 {/* Top metadata line */}
                 <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] font-mono">
-                  <span className="text-slate-500 tabular-nums shrink-0">{formatShortDate(node.date)}</span>
-                  <span className="text-slate-300 shrink-0" aria-hidden="true">·</span>
+                  <span className="text-stone-500 tabular-nums shrink-0">{formatShortDate(node.date)}</span>
+                  <span className="text-stone-300 shrink-0" aria-hidden="true">·</span>
 
                   {node.kind === 'memory' && (
                     <>
                       <span
                         className={`font-semibold capitalize shrink-0 ${
                           isSuperseded
-                            ? 'text-slate-400'
+                            ? 'text-stone-600'
                             : node.unitType === 'problem'
-                              ? 'text-rose-700'
+                              ? 'text-[#B91C1C]'
                               : node.unitType === 'solution'
-                                ? 'text-emerald-700'
+                                ? 'text-[#15803D]'
                                 : node.unitType === 'deadline'
                                   ? 'text-amber-700'
-                                  : 'text-blue-700'
+                                  : 'text-[#0C3320]'
                         }`}
                       >
                         {node.unitType?.replace('_', ' ') || 'decision'}
                       </span>
-                      <span className="text-slate-300 shrink-0" aria-hidden="true">·</span>
-                      <span className={`shrink-0 font-medium ${isSuperseded ? 'text-slate-400' : 'text-emerald-700'}`}>
+                      <span className="text-stone-400 shrink-0" aria-hidden="true">·</span>
+                      <span className={`shrink-0 font-medium ${isSuperseded ? 'text-stone-600' : 'text-[#15803D]'}`}>
                         {isSuperseded ? 'Superseded' : 'Active'}
                       </span>
                     </>
@@ -540,7 +541,7 @@ export function ProjectHistoryGraph({
                   {isConflict && (
                     <span
                       className={`inline-flex items-center gap-1 font-semibold shrink-0 ${
-                        node.status === 'resolved_conflict' ? 'text-emerald-700' : 'text-red-700'
+                        node.status === 'resolved_conflict' ? 'text-[#15803D]' : 'text-[#B91C1C]'
                       }`}
                     >
                       {node.status === 'resolved_conflict' ? (
@@ -557,13 +558,13 @@ export function ProjectHistoryGraph({
                   )}
 
                   {isLocked && (
-                    <span className="inline-flex items-center gap-1 font-semibold text-amber-700 shrink-0">
+                    <span className="inline-flex items-center gap-1 font-semibold text-amber-800 shrink-0">
                       <Lock className="w-3 h-3 shrink-0" /> Locked Conflict
                     </span>
                   )}
 
                   {isEcho && (
-                    <span className="inline-flex items-center gap-1 font-semibold text-violet-700 min-w-0 max-w-full">
+                    <span className="inline-flex items-center gap-1 font-semibold text-amber-800 min-w-0 max-w-full">
                       <Radar className="w-3 h-3 shrink-0" />
                       <span className="truncate">
                         Echo · {node.echoMatchedProjectName} ({node.echoMatchedPeriod})
@@ -573,15 +574,15 @@ export function ProjectHistoryGraph({
 
                   {!isLocked && (
                     <>
-                      <span className="text-slate-300 shrink-0" aria-hidden="true">·</span>
-                      <span className="text-slate-500 truncate max-w-[140px]">{node.topic}</span>
+                      <span className="text-stone-400 shrink-0" aria-hidden="true">·</span>
+                      <span className="text-stone-600 truncate max-w-[140px]">{node.topic}</span>
                     </>
                   )}
 
                   {hasTopicLink && (
                     <>
-                      <span className="text-slate-300 shrink-0" aria-hidden="true">·</span>
-                      <span className="inline-flex items-center gap-1 text-violet-700 shrink-0">
+                      <span className="text-stone-400 shrink-0" aria-hidden="true">·</span>
+                      <span className="inline-flex items-center gap-1 text-[#0F766E] shrink-0">
                         <Link2 className="w-3 h-3 shrink-0" /> Linked
                       </span>
                     </>
@@ -592,42 +593,42 @@ export function ProjectHistoryGraph({
                 <p
                   className={`mt-1.5 text-sm font-semibold leading-snug ${
                     isSuperseded
-                      ? 'text-slate-400 line-through'
+                      ? 'text-stone-600 line-through'
                       : isLocked
                         ? 'text-amber-900'
-                        : 'text-slate-900'
+                        : 'text-[#162019]'
                   }`}
                 >
                   {node.title}
                 </p>
 
                 {/* Summary / Why this matters */}
-                <p className={`mt-1.5 text-xs leading-relaxed line-clamp-3 ${isSuperseded ? 'text-slate-400' : 'text-slate-600'}`}>
+                <p className={`mt-1.5 text-xs leading-relaxed line-clamp-3 ${isSuperseded ? 'text-stone-600' : 'text-stone-600'}`}>
                   {isEcho ? node.echoWhyThisMatters : node.summary}
                 </p>
 
                 {/* Metadata Footer */}
-                <div className="mt-2.5 flex flex-col gap-1 text-[11px] text-slate-500">
+                <div className="mt-2.5 flex flex-col gap-1 text-[11px] text-stone-500">
                   {node.owner && !isLocked && <span>Owner: {node.owner}</span>}
                   {isSuperseded && supersededTarget && (
-                    <span className="inline-flex items-center gap-1 text-slate-500 font-medium">
+                    <span className="inline-flex items-center gap-1 text-stone-500 font-medium">
                       <GitBranch className="w-3 h-3 shrink-0" />
                       <span className="truncate">Replaced by: {supersededTarget.title}</span>
                     </span>
                   )}
                   {isEcho && node.echoMatchedDocTitle && (
-                    <span className="font-mono text-violet-700 truncate">
+                    <span className="font-mono text-amber-800 truncate">
                       Source: {node.echoMatchedDocTitle}
                     </span>
                   )}
                 </div>
 
                 {/* Pop-up Footer Actions: Open Drawer + Inline Echo Thumbs */}
-                <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2">
+                <div className="mt-3 pt-2.5 border-t border-[#EFE1C9] flex items-center justify-between gap-2">
                   <button
                     type="button"
                     onClick={() => onSelectNode(node.id)}
-                    className="inline-flex items-center gap-1 text-xs font-medium text-blue-700 hover:text-blue-900 hover:underline"
+                    className="inline-flex items-center gap-1 text-xs font-medium text-[#0C3320] hover:text-[#082416] hover:underline"
                   >
                     <span>Open full details</span>
                     <ArrowUpRight className="w-3.5 h-3.5" />
@@ -645,8 +646,8 @@ export function ProjectHistoryGraph({
                         aria-label={`Thumbs up echo: ${node.title}`}
                         className={`inline-flex items-center gap-1 px-2 py-1 text-xs font-mono tabular-nums rounded-md border transition-colors ${
                           node.echoUserVote === 'up'
-                            ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
-                            : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                            ? 'bg-[#EAF4EE] border-[#9FC4AD] text-[#0C3320]'
+                            : 'bg-[#FCF5E7] border-[#E5D3B3] text-stone-600 hover:bg-[#F5E7CE]'
                         }`}
                       >
                         <ThumbsUp className="w-3 h-3" />
@@ -662,8 +663,8 @@ export function ProjectHistoryGraph({
                         aria-label={`Thumbs down echo: ${node.title}`}
                         className={`inline-flex items-center gap-1 px-2 py-1 text-xs font-mono tabular-nums rounded-md border transition-colors ${
                           node.echoUserVote === 'down'
-                            ? 'bg-red-50 border-red-300 text-red-800'
-                            : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                            ? 'bg-red-50 border-red-300 text-red-900'
+                            : 'bg-[#FCF5E7] border-[#E5D3B3] text-stone-600 hover:bg-[#F5E7CE]'
                         }`}
                       >
                         <ThumbsDown className="w-3 h-3" />

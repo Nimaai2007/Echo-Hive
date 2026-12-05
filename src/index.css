@@ -9,8 +9,10 @@
 @layer base {
   body {
     font-family: var(--font-sans);
-    background-color: #F8FAFC;
-    color: #0F172A;
+    background-color: #F7EAD3;
+    background-image: radial-gradient(ellipse 90% 60% at 55% 0%, #FFF7E8 0%, #F7EAD3 60%, #EEDBB9 100%);
+    background-attachment: fixed;
+    color: #162019;
   }
 
   h1, h2, h3, .font-display {
@@ -22,10 +24,52 @@
   }
 }
 
+@keyframes eh-marquee-left {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+@keyframes eh-marquee-right {
+  0% {
+    transform: translate3d(-50%, 0, 0);
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.eh-marquee-track {
+  display: flex;
+  width: max-content;
+  will-change: transform;
+  animation: eh-marquee-left 28s linear infinite;
+}
+
+.eh-marquee-track-reverse {
+  display: flex;
+  width: max-content;
+  will-change: transform;
+  animation: eh-marquee-right 34s linear infinite;
+}
+
+.eh-marquee-group:hover .eh-marquee-track,
+.eh-marquee-group:hover .eh-marquee-track-reverse {
+  animation-play-state: paused;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+
+  .eh-marquee-track,
+  .eh-marquee-track-reverse {
+    animation: none !important;
   }
 }

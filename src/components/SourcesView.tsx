@@ -292,19 +292,19 @@ export function SourcesView({ user }: SourcesViewProps) {
   }
 
   if (!data) {
-    return <div className="p-6 text-sm text-slate-500">Loading sources and connectors...</div>;
+    return <div className="p-6 text-sm text-stone-600">Loading sources and connectors...</div>;
   }
 
   return (
     <div className="space-y-8">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl font-bold text-slate-900">Sources & Ingestion</h1>
-          <p className="text-sm text-slate-600 mt-1">
+          <h1 className="font-display text-2xl font-bold text-[#162019]">Sources &amp; Ingestion</h1>
+          <p className="text-sm text-stone-600 mt-1">
             Ingest project folders, sync data connectors, or transcribe meeting audio with automatic secret scanning, PII redaction, and hash deduplication.
           </p>
         </div>
-        <div className="text-xs text-slate-500 font-mono">
+        <div className="text-xs text-stone-600 font-mono">
           Indexing adapter: {data.cognee.mode === 'cognee_rest' ? 'Cognee REST (/api/v1)' : 'Cognee Adapter (Hybrid Fallback)'}
         </div>
       </div>
@@ -325,28 +325,28 @@ export function SourcesView({ user }: SourcesViewProps) {
       {/* Project Folder Path Ingestion */}
       <section
         aria-labelledby="folder-ingest-heading"
-        className="bg-white border border-slate-200 rounded-xl p-6 space-y-4"
+        className="bg-[#FFFDF8] border border-[#E5D3B3] shadow-[0_2px_16px_rgba(186,142,66,0.08)] rounded-xl p-6 space-y-4"
       >
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <div className="flex items-center gap-2">
-              <FolderInput className="w-4 h-4 text-blue-700" />
-              <h2 id="folder-ingest-heading" className="font-display text-base font-semibold text-slate-900">
+              <FolderInput className="w-4 h-4 text-[#0C3320]" />
+              <h2 id="folder-ingest-heading" className="font-display text-base font-semibold text-[#162019]">
                 Ingest Project Folder
               </h2>
             </div>
-            <p className="text-xs text-slate-500 mt-1">
+            <p className="text-xs text-stone-600 mt-1">
               Enter a project folder path to recursively access and ingest all supported files (Markdown, TXT, PDF, DOCX, PPTX, CSV, XLSX, JSON, EML, ZIP, and source code) into Echo Hive.
             </p>
           </div>
-          <span className="text-xs font-mono text-slate-500">
+          <span className="text-xs font-mono text-stone-500">
             Workspace-confined · ignores node_modules &amp; .git
           </span>
         </div>
 
         <form onSubmit={handleFolderIngest} className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-end">
           <div className="lg:col-span-6">
-            <label htmlFor="folder-path-input" className="block text-xs font-medium text-slate-700 mb-1">
+            <label htmlFor="folder-path-input" className="block text-xs font-medium text-stone-700 mb-1">
               Project Folder Path
             </label>
             <input
@@ -356,12 +356,12 @@ export function SourcesView({ user }: SourcesViewProps) {
               value={folderPath}
               onChange={(e) => setFolderPath(e.target.value)}
               placeholder="e.g., watched_docs or ./ontology"
-              className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600 disabled:bg-slate-50"
+              className="w-full px-3 py-2 text-sm font-mono bg-[#FCF5E7] border border-[#DCC6A1] rounded-lg text-[#162019] placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-[#0C3320] focus:border-[#0C3320] disabled:opacity-60"
             />
           </div>
 
           <div className="lg:col-span-2">
-            <label htmlFor="folder-project" className="block text-xs font-medium text-slate-700 mb-1">
+            <label htmlFor="folder-project" className="block text-xs font-medium text-stone-700 mb-1">
               Project
             </label>
             <select
@@ -369,7 +369,7 @@ export function SourcesView({ user }: SourcesViewProps) {
               disabled={!canWrite || ingestingFolder}
               value={folderProject}
               onChange={(e) => setFolderProject(e.target.value)}
-              className="w-full px-2.5 py-2 text-sm border border-slate-300 rounded-lg bg-white disabled:bg-slate-50"
+              className="w-full px-2.5 py-2 text-sm bg-[#FCF5E7] border border-[#DCC6A1] rounded-lg text-[#162019] focus:outline-none focus:ring-2 focus:ring-[#0C3320] disabled:opacity-60"
             >
               {data.projects.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -381,7 +381,7 @@ export function SourcesView({ user }: SourcesViewProps) {
           </div>
 
           <div className="lg:col-span-2">
-            <label htmlFor="folder-acl" className="block text-xs font-medium text-slate-700 mb-1">
+            <label htmlFor="folder-acl" className="block text-xs font-medium text-stone-700 mb-1">
               ACL Level
             </label>
             <select
@@ -389,7 +389,7 @@ export function SourcesView({ user }: SourcesViewProps) {
               disabled={!canWrite || ingestingFolder}
               value={folderAcl}
               onChange={(e) => setFolderAcl(e.target.value as AclLevel)}
-              className="w-full px-2.5 py-2 text-sm border border-slate-300 rounded-lg bg-white disabled:bg-slate-50"
+              className="w-full px-2.5 py-2 text-sm bg-[#FCF5E7] border border-[#DCC6A1] rounded-lg text-[#162019] focus:outline-none focus:ring-2 focus:ring-[#0C3320] disabled:opacity-60"
             >
               <option value="public">Public</option>
               <option value="member">Member</option>
@@ -401,21 +401,21 @@ export function SourcesView({ user }: SourcesViewProps) {
             <button
               type="submit"
               disabled={!canWrite || ingestingFolder || !folderPath.trim()}
-              className="w-full py-2 px-4 text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 disabled:opacity-45 rounded-lg transition-colors whitespace-nowrap shrink-0"
+              className="w-full py-2 px-4 text-sm font-medium text-[#FFF9EE] bg-[#0C3320] hover:bg-[#082416] disabled:opacity-45 rounded-lg transition-colors whitespace-nowrap shrink-0"
             >
               {ingestingFolder ? 'Ingesting...' : 'Ingest Folder'}
             </button>
           </div>
         </form>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-1 text-xs text-slate-500">
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-1 text-xs text-stone-600">
           <div className="flex flex-wrap items-center gap-2">
             <span>Workspace examples:</span>
             <button
               type="button"
               disabled={!canWrite || ingestingFolder}
               onClick={() => setFolderPath('watched_docs')}
-              className="font-mono text-blue-700 hover:text-blue-900 underline underline-offset-2 disabled:opacity-45"
+              className="font-mono text-[#0C3320] hover:text-[#14472E] underline underline-offset-2 disabled:opacity-45"
             >
               watched_docs
             </button>
@@ -424,7 +424,7 @@ export function SourcesView({ user }: SourcesViewProps) {
               type="button"
               disabled={!canWrite || ingestingFolder}
               onClick={() => setFolderPath('ontology')}
-              className="font-mono text-blue-700 hover:text-blue-900 underline underline-offset-2 disabled:opacity-45"
+              className="font-mono text-[#0C3320] hover:text-[#14472E] underline underline-offset-2 disabled:opacity-45"
             >
               ontology
             </button>
@@ -445,7 +445,7 @@ export function SourcesView({ user }: SourcesViewProps) {
               type="button"
               disabled={!canWrite || ingestingFolder}
               onClick={() => localFolderInputRef.current?.click()}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 hover:text-slate-900 disabled:opacity-45 whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#0C3320] hover:text-[#14472E] disabled:opacity-45 whitespace-nowrap"
             >
               <FolderOpen className="w-3.5 h-3.5" />
               Or pick folder from your computer
@@ -454,13 +454,13 @@ export function SourcesView({ user }: SourcesViewProps) {
         </div>
 
         {folderSummary && (
-          <div className="pt-4 border-t border-slate-200 space-y-3">
+          <div className="pt-4 border-t border-[#E5D3B3] space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <div className="font-medium text-slate-800">
+              <div className="font-medium text-[#162019]">
                 Scan results for <span className="font-mono">{folderSummary.folderPath}</span>
               </div>
-              <div className="flex flex-wrap items-center gap-4 font-mono tabular-nums text-slate-600">
-                <span className="text-emerald-700 font-medium">
+              <div className="flex flex-wrap items-center gap-4 font-mono tabular-nums text-stone-600">
+                <span className="text-emerald-800 font-medium">
                   {folderSummary.ingestedCount} ingested
                 </span>
                 <span>{folderSummary.skippedUnchangedCount} unchanged</span>
@@ -479,30 +479,30 @@ export function SourcesView({ user }: SourcesViewProps) {
             </div>
 
             {folderSummary.files.length > 0 ? (
-              <div className="max-h-56 overflow-y-auto border border-slate-200 rounded-lg divide-y divide-slate-100">
+              <div className="max-h-56 overflow-y-auto border border-[#E5D3B3] rounded-lg divide-y divide-[#EFE1C9]">
                 {folderSummary.files.map((item) => (
                   <div
                     key={item.path}
                     className="px-3 py-2 text-xs flex flex-wrap items-center justify-between gap-2"
                   >
                     <div className="min-w-0">
-                      <p className="font-mono text-slate-800 truncate">{item.path}</p>
+                      <p className="font-mono text-[#162019] truncate">{item.path}</p>
                       {item.reason && (
                         <p className="text-[11px] text-red-700 mt-0.5">{item.reason}</p>
                       )}
                     </div>
                     <div className="flex items-center gap-3 font-mono text-[11px] whitespace-nowrap shrink-0">
                       {item.status === 'ingested' && (
-                        <span className="text-slate-500">
+                        <span className="text-stone-500">
                           {item.extractedUnitsCount} units · {item.conflictsCount} conflicts · {item.echoesCount} echoes
                         </span>
                       )}
                       <span
                         className={`font-medium ${
                           item.status === 'ingested'
-                            ? 'text-emerald-700'
+                            ? 'text-emerald-800'
                             : item.status === 'skipped_unchanged'
-                              ? 'text-slate-500'
+                              ? 'text-stone-500'
                               : 'text-red-700'
                         }`}
                       >
@@ -519,7 +519,7 @@ export function SourcesView({ user }: SourcesViewProps) {
                 ))}
               </div>
             ) : (
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-stone-500">
                 No supported documents found inside this folder.
               </p>
             )}
@@ -530,10 +530,10 @@ export function SourcesView({ user }: SourcesViewProps) {
       {/* Connectors Grid */}
       <section aria-labelledby="connectors-heading">
         <div className="flex items-center justify-between mb-3">
-          <h2 id="connectors-heading" className="font-display text-base font-semibold text-slate-900">
+          <h2 id="connectors-heading" className="font-display text-base font-semibold text-[#162019]">
             Data Connectors
           </h2>
-          <span className="text-xs text-slate-500">
+          <span className="text-xs text-stone-600">
             Unified ingestion interface · SHA-256 change detection
           </span>
         </div>
@@ -542,24 +542,24 @@ export function SourcesView({ user }: SourcesViewProps) {
           {data.connectors.map((conn) => (
             <div
               key={conn.id}
-              className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col justify-between gap-4"
+              className="bg-[#FFFDF8] border border-[#E5D3B3] shadow-[0_2px_16px_rgba(186,142,66,0.08)] rounded-xl p-4 flex flex-col justify-between gap-4"
             >
               <div>
                 <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-sm font-semibold text-slate-900">{conn.name}</h3>
+                  <h3 className="text-sm font-semibold text-[#162019]">{conn.name}</h3>
                   <span
                     className={`font-mono text-xs font-medium ${
-                      conn.mode === 'live' ? 'text-emerald-700' : 'text-amber-700'
+                      conn.mode === 'live' ? 'text-emerald-800' : 'text-amber-800'
                     }`}
                   >
                     Mode: {conn.mode === 'live' ? 'Live' : 'Fixture'}
                   </span>
                 </div>
-                <p className="text-xs text-slate-600 mt-1.5 leading-relaxed">{conn.description}</p>
+                <p className="text-xs text-stone-600 mt-1.5 leading-relaxed">{conn.description}</p>
               </div>
 
-              <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
-                <div className="text-[11px] text-slate-500 font-mono tabular-nums">
+              <div className="pt-3 border-t border-[#EFE1C9] flex items-center justify-between gap-2">
+                <div className="text-[11px] text-stone-500 font-mono tabular-nums">
                   {conn.syncedCount} synced · {conn.skippedUnchangedCount} skipped
                   <br />
                   {conn.lastSyncAt ? formatDateTime(conn.lastSyncAt) : 'Never synced'}
@@ -568,7 +568,7 @@ export function SourcesView({ user }: SourcesViewProps) {
                   type="button"
                   disabled={!canWrite || syncingId === conn.id}
                   onClick={() => handleSync(conn.id)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-800 bg-slate-100 hover:bg-slate-200 disabled:opacity-45 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#0C3320] bg-[#FCF5E7] border border-[#DCC6A1] hover:bg-[#F5E7CE] disabled:opacity-45 rounded-lg transition-colors whitespace-nowrap shrink-0"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${syncingId === conn.id ? 'animate-spin' : ''}`} />
                   {syncingId === conn.id ? 'Syncing...' : 'Sync'}
@@ -583,124 +583,126 @@ export function SourcesView({ user }: SourcesViewProps) {
       <section>
         <form
           onSubmit={handleAudioUpload}
-          className={`border rounded-xl p-6 space-y-3 ${
-            data.sttConfigured ? 'bg-white border-slate-200' : 'bg-slate-50 border-slate-200'
+          className={`border rounded-xl p-6 space-y-3 shadow-[0_2px_16px_rgba(186,142,66,0.08)] ${
+            data.sttConfigured
+              ? 'bg-[#FFFDF8] border-[#E5D3B3]'
+              : 'bg-[#FCF5E7] border-[#E5D3B3]'
           }`}
         >
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                {data.sttConfigured ? (
-                  <Mic className="w-4 h-4 text-blue-700 shrink-0" />
-                ) : (
-                  <MicOff className="w-4 h-4 text-slate-400 shrink-0" />
-                )}
-                <h2 className="font-display text-sm font-semibold text-slate-900">
-                  Audio Transcription Upload
-                </h2>
-              </div>
-              <span
-                className={`font-mono text-xs font-medium whitespace-nowrap ${
-                  data.sttConfigured ? 'text-emerald-700' : 'text-slate-500'
-                }`}
-              >
-                {data.sttConfigured ? 'Enabled' : 'Disabled'}
-              </span>
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              {data.sttConfigured ? (
+                <Mic className="w-4 h-4 text-[#0C3320] shrink-0" />
+              ) : (
+                <MicOff className="w-4 h-4 text-stone-400 shrink-0" />
+              )}
+              <h2 className="font-display text-sm font-semibold text-[#162019]">
+                Audio Transcription Upload
+              </h2>
             </div>
+            <span
+              className={`font-mono text-xs font-medium whitespace-nowrap ${
+                data.sttConfigured ? 'text-emerald-800' : 'text-stone-500'
+              }`}
+            >
+              {data.sttConfigured ? 'Enabled' : 'Disabled'}
+            </span>
+          </div>
 
-            <p className="text-xs text-slate-500 leading-relaxed">
-              {data.sttConfigured
-                ? `Transcribes meeting audio (.mp3, .wav, .flac, .ogg, .m4a, .webm; 25MB cap) via ${data.stt?.provider} (${data.stt?.model}) into the extraction & Echo pipeline.`
-                : 'Configured for Hugging Face STT (Trelis/whisper-small-llm-lingo). Set STT_PROVIDER, STT_MODEL, and STT_API_KEY in .env to enable audio upload.'}
-            </p>
+          <p className="text-xs text-stone-600 leading-relaxed">
+            {data.sttConfigured
+              ? `Transcribes meeting audio (.mp3, .wav, .flac, .ogg, .m4a, .webm; 25MB cap) via ${data.stt?.provider} (${data.stt?.model}) into the extraction & Echo pipeline.`
+              : 'Configured for Hugging Face STT (Trelis/whisper-small-llm-lingo). Set STT_PROVIDER, STT_MODEL, and STT_API_KEY in .env to enable audio upload.'}
+          </p>
 
-            {data.sttConfigured && (
-              <>
+          {data.sttConfigured && (
+            <>
+              <div>
+                <label htmlFor="audio-title" className="block text-xs font-medium text-stone-700 mb-1">
+                  Meeting / Recording Title (optional)
+                </label>
+                <input
+                  id="audio-title"
+                  type="text"
+                  disabled={!canWrite}
+                  value={audioTitle}
+                  onChange={(e) => setAudioTitle(e.target.value)}
+                  placeholder="e.g., Atlas Architecture Sync Recording"
+                  className="w-full px-3 py-1.5 text-xs bg-[#FCF5E7] border border-[#DCC6A1] rounded-lg text-[#162019]"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label htmlFor="audio-title" className="block text-xs font-medium text-slate-700 mb-1">
-                    Meeting / Recording Title (optional)
+                  <label htmlFor="audio-project" className="block text-xs font-medium text-stone-700 mb-1">
+                    Project
                   </label>
-                  <input
-                    id="audio-title"
-                    type="text"
+                  <select
+                    id="audio-project"
                     disabled={!canWrite}
-                    value={audioTitle}
-                    onChange={(e) => setAudioTitle(e.target.value)}
-                    placeholder="e.g., Atlas Architecture Sync Recording"
-                    className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
-                  />
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label htmlFor="audio-project" className="block text-xs font-medium text-slate-700 mb-1">
-                      Project
-                    </label>
-                    <select
-                      id="audio-project"
-                      disabled={!canWrite}
-                      value={audioProject}
-                      onChange={(e) => setAudioProject(e.target.value)}
-                      className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
-                    >
-                      {data.projects.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.name}
-                        </option>
-                      ))}
-                      <option value="org-public">Org Public</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label htmlFor="audio-acl" className="block text-xs font-medium text-slate-700 mb-1">
-                      ACL Level
-                    </label>
-                    <select
-                      id="audio-acl"
-                      disabled={!canWrite}
-                      value={audioAcl}
-                      onChange={(e) => setAudioAcl(e.target.value as AclLevel)}
-                      className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
-                    >
-                      <option value="public">Public</option>
-                      <option value="member">Member</option>
-                      {canWriteRestricted && <option value="restricted">Restricted</option>}
-                    </select>
-                  </div>
+                    value={audioProject}
+                    onChange={(e) => setAudioProject(e.target.value)}
+                    className="w-full px-2.5 py-1.5 text-xs bg-[#FCF5E7] border border-[#DCC6A1] rounded-lg text-[#162019]"
+                  >
+                    {data.projects.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                    <option value="org-public">Org Public</option>
+                  </select>
                 </div>
                 <div>
-                  <label htmlFor="audio-file-input" className="block text-xs font-medium text-slate-700 mb-1">
-                    Choose Audio File
+                  <label htmlFor="audio-acl" className="block text-xs font-medium text-stone-700 mb-1">
+                    ACL Level
                   </label>
-                  <input
-                    id="audio-file-input"
-                    type="file"
+                  <select
+                    id="audio-acl"
                     disabled={!canWrite}
-                    accept=".mp3,.wav,.flac,.ogg,.m4a,.webm,audio/*"
-                    onChange={(e) => setSelectedAudio(e.target.files?.[0] || null)}
-                    className="block w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-md file:border file:border-slate-300 file:text-xs file:font-medium file:bg-slate-50 file:text-slate-700 hover:file:bg-slate-100"
-                  />
+                    value={audioAcl}
+                    onChange={(e) => setAudioAcl(e.target.value as AclLevel)}
+                    className="w-full px-2.5 py-1.5 text-xs bg-[#FCF5E7] border border-[#DCC6A1] rounded-lg text-[#162019]"
+                  >
+                    <option value="public">Public</option>
+                    <option value="member">Member</option>
+                    {canWriteRestricted && <option value="restricted">Restricted</option>}
+                  </select>
                 </div>
-                <button
-                  type="submit"
-                  disabled={!canWrite || transcribing || !selectedAudio}
-                  className="w-full py-2 px-4 text-xs font-medium text-white bg-blue-700 hover:bg-blue-800 disabled:opacity-45 rounded-lg transition-colors whitespace-nowrap"
-                >
-                  {transcribing ? 'Transcribing & Indexing...' : 'Transcribe & Ingest Audio'}
-                </button>
-              </>
+              </div>
+              <div>
+                <label htmlFor="audio-file-input" className="block text-xs font-medium text-stone-700 mb-1">
+                  Choose Audio File
+                </label>
+                <input
+                  id="audio-file-input"
+                  type="file"
+                  disabled={!canWrite}
+                  accept=".mp3,.wav,.flac,.ogg,.m4a,.webm,audio/*"
+                  onChange={(e) => setSelectedAudio(e.target.files?.[0] || null)}
+                  className="block w-full text-xs text-stone-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-md file:border file:border-[#DCC6A1] file:text-xs file:font-medium file:bg-[#FCF5E7] file:text-[#0C3320] hover:file:bg-[#F5E7CE]"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={!canWrite || transcribing || !selectedAudio}
+                className="w-full py-2 px-4 text-xs font-medium text-[#FFF9EE] bg-[#0C3320] hover:bg-[#082416] disabled:opacity-45 rounded-lg transition-colors whitespace-nowrap"
+              >
+                {transcribing ? 'Transcribing & Indexing...' : 'Transcribe & Ingest Audio'}
+              </button>
+            </>
           )}
         </form>
       </section>
 
       {/* Accessible Document Index Table */}
-      <section className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+      <section className="bg-[#FFFDF8] border border-[#E5D3B3] shadow-[0_2px_16px_rgba(186,142,66,0.08)] rounded-xl overflow-hidden">
+        <div className="px-5 py-4 border-b border-[#E5D3B3] bg-[#FCF3E3]/70 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <ShieldCheck className="w-4 h-4 text-slate-500" />
-            <h2 className="font-display text-base font-semibold text-slate-900">
+            <ShieldCheck className="w-4 h-4 text-[#0C3320]" />
+            <h2 className="font-display text-base font-semibold text-[#162019]">
               Indexed Knowledge Corpus ({data.documents.length} accessible)
             </h2>
           </div>
-          <span className="text-xs text-slate-500">
+          <span className="text-xs text-stone-600">
             Filtered by {user.role} permissions
           </span>
         </div>
@@ -708,7 +710,7 @@ export function SourcesView({ user }: SourcesViewProps) {
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="border-b border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-500">
+              <tr className="border-b border-[#E5D3B3] bg-[#FCF5E7] text-xs font-medium text-stone-600">
                 <th className="py-2.5 px-4">Document</th>
                 <th className="py-2.5 px-4">Project / Dataset</th>
                 <th className="py-2.5 px-4">Source</th>
@@ -716,31 +718,31 @@ export function SourcesView({ user }: SourcesViewProps) {
                 <th className="py-2.5 px-4 text-right">Hash</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 text-xs">
+            <tbody className="divide-y divide-[#EFE1C9] text-xs">
               {data.documents.map((doc) => (
-                <tr key={doc.id} className="hover:bg-slate-50/80 transition-colors">
+                <tr key={doc.id} className="hover:bg-[#FCF5E7]/70 transition-colors">
                   <td className="py-3 px-4 max-w-sm">
-                    <p className="font-medium text-slate-900 truncate">{doc.title}</p>
-                    <p className="text-[11px] text-slate-500 font-mono truncate">{doc.uri}</p>
+                    <p className="font-medium text-[#162019] truncate">{doc.title}</p>
+                    <p className="text-[11px] text-stone-500 font-mono truncate">{doc.uri}</p>
                   </td>
-                  <td className="py-3 px-4 font-mono text-slate-600 whitespace-nowrap">
+                  <td className="py-3 px-4 font-mono text-stone-600 whitespace-nowrap">
                     {doc.projectId}
                   </td>
-                  <td className="py-3 px-4 text-slate-600 whitespace-nowrap">{doc.source}</td>
+                  <td className="py-3 px-4 text-stone-600 whitespace-nowrap">{doc.source}</td>
                   <td className="py-3 px-4 whitespace-nowrap">
                     <span
                       className={`font-medium capitalize ${
                         doc.aclLevel === 'restricted'
-                          ? 'text-red-700'
+                          ? 'text-red-800'
                           : doc.aclLevel === 'member'
-                            ? 'text-amber-700'
-                            : 'text-emerald-700'
+                            ? 'text-amber-800'
+                            : 'text-emerald-800'
                       }`}
                     >
                       {doc.aclLevel}
                     </span>
                   </td>
-                  <td className="py-3 px-4 text-right font-mono text-slate-400">
+                  <td className="py-3 px-4 text-right font-mono text-stone-400">
                     {doc.versionHash.slice(0, 8)}
                   </td>
                 </tr>

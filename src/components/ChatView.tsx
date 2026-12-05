@@ -152,13 +152,13 @@ export function ChatView({
   return (
     <div className="h-[calc(100vh-8.5rem)] min-h-[580px] flex flex-col">
       {/* Full-width grounded chat stream */}
-      <section className="flex-1 bg-white border border-slate-200 rounded-xl flex flex-col overflow-hidden">
-        <div className="px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+      <section className="flex-1 bg-[#FFFDF8] border border-[#E5D3B3] shadow-[0_2px_16px_rgba(186,142,66,0.08)] rounded-xl flex flex-col overflow-hidden">
+        <div className="px-6 py-4 border-b border-[#E5D3B3] bg-[#FCF3E3]/70 flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
-            <h1 className="font-display text-sm font-semibold text-slate-900 truncate">
+            <h1 className="font-display text-sm font-semibold text-[#162019] truncate">
               {activeSession ? activeSession.title : 'Echo Hive Chat'}
             </h1>
-            <p className="text-xs text-slate-500 mt-0.5 truncate">
+            <p className="text-xs text-stone-600 mt-0.5 truncate">
               Scoped to {user.role} · {user.projectIds.join(', ')} + org-public
             </p>
           </div>
@@ -166,7 +166,7 @@ export function ChatView({
             <div
               role="group"
               aria-label="Chat mode"
-              className="inline-flex items-center p-0.5 bg-slate-100 border border-slate-200 rounded-lg"
+              className="inline-flex items-center p-0.5 bg-[#F5E7CE] border border-[#E5D3B3] rounded-lg"
             >
               {CHAT_MODE_OPTIONS.map((opt) => {
                 const selected = chatMode === opt.id;
@@ -179,19 +179,19 @@ export function ChatView({
                     onClick={() => setChatMode(opt.id)}
                     className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap inline-flex items-center gap-1 ${
                       selected
-                        ? 'bg-white text-slate-900 shadow-xs border border-slate-200/80'
-                        : 'text-slate-600 hover:text-slate-900'
+                        ? 'bg-[#FFFDF8] text-[#09291B] shadow-xs border border-[#E5D3B3]'
+                        : 'text-stone-600 hover:text-[#162019]'
                     }`}
                   >
-                    {opt.id === 'general_llm' && <Sparkles className="w-3 h-3 text-blue-600" />}
-                    {opt.id === 'org_memory' && <Database className="w-3 h-3 text-emerald-700" />}
+                    {opt.id === 'general_llm' && <Sparkles className="w-3 h-3 text-amber-700" />}
+                    {opt.id === 'org_memory' && <Database className="w-3 h-3 text-[#0C3320]" />}
                     <span>{opt.label}</span>
                   </button>
                 );
               })}
             </div>
             {activeSession && (
-              <span className="font-mono text-[11px] text-slate-500 tabular-nums shrink-0">
+              <span className="font-mono text-[11px] text-stone-500 tabular-nums shrink-0">
                 {activeSession.messages.length} msg{activeSession.messages.length === 1 ? '' : 's'}
               </span>
             )}
@@ -202,27 +202,27 @@ export function ChatView({
           {!showConversation ? (
             <div className="max-w-2xl mx-auto space-y-5 py-6">
               <div className="space-y-1.5">
-                <p className="text-sm text-slate-600 leading-relaxed">
+                <p className="text-sm text-stone-700 leading-relaxed">
                   Ask about past engineering decisions, recurring incidents, deadlines, or ask greetings and conceptual questions related to project, meeting, GitHub, and database topics. Database answers remain strictly ACL-verified.
                 </p>
-                <p className="text-xs text-slate-500">{activeModeMeta.description}</p>
+                <p className="text-xs text-stone-500">{activeModeMeta.description}</p>
               </div>
               <div className="space-y-2">
-                <p className="text-xs font-medium text-slate-500">Org Memory verification prompts</p>
+                <p className="text-xs font-medium text-stone-600">Org Memory verification prompts</p>
                 {SAMPLE_QUESTIONS.map((sample) => (
                   <button
                     key={sample}
                     type="button"
                     disabled={loading}
                     onClick={() => askQuestion(sample, chatMode === 'general_llm' ? 'org_memory' : chatMode)}
-                    className="w-full text-left px-4 py-3 text-xs text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg transition-colors"
+                    className="w-full text-left px-4 py-3 text-xs text-[#162019] bg-[#FCF5E7] hover:bg-[#F5E7CE] border border-[#E5D3B3] rounded-lg transition-colors"
                   >
                     {sample}
                   </button>
                 ))}
               </div>
               <div className="space-y-2">
-                <p className="text-xs font-medium text-slate-500">General LLM prompts</p>
+                <p className="text-xs font-medium text-stone-600">General LLM prompts</p>
                 <div className="grid sm:grid-cols-2 gap-2">
                   {GENERAL_SAMPLE_PROMPTS.map((sample) => (
                     <button
@@ -230,7 +230,7 @@ export function ChatView({
                       type="button"
                       disabled={loading}
                       onClick={() => askQuestion(sample, chatMode === 'org_memory' ? 'general_llm' : chatMode)}
-                      className="text-left px-4 py-3 text-xs text-slate-700 bg-blue-50/50 hover:bg-blue-50 border border-blue-200/80 rounded-lg transition-colors"
+                      className="text-left px-4 py-3 text-xs text-[#09291B] bg-[#EAF4EE] hover:bg-[#DCECE2] border border-[#BBD7C5] rounded-lg transition-colors"
                     >
                       {sample}
                     </button>
@@ -249,19 +249,22 @@ export function ChatView({
                   <div
                     className={`max-w-[85%] rounded-xl px-4 py-3 text-sm leading-relaxed ${
                       msg.role === 'user'
-                        ? 'bg-slate-900 text-white'
-                        : 'bg-slate-50 border border-slate-200 text-slate-800'
+                        ? 'bg-[#0C3320] text-[#FFF9EE]'
+                        : 'bg-[#FCF5E7] border border-[#E5D3B3] text-[#162019]'
                     }`}
                   >
                     {msg.rewrittenQuery && (
-                      <p className="text-[11px] font-mono text-slate-500 mb-2">
+                      <p className="text-[11px] font-mono text-stone-500 mb-2">
                         Rewritten query: {msg.rewrittenQuery}
                       </p>
                     )}
                     <div className="whitespace-pre-wrap">
                       {msg.content.split(/(\*\*[^*]+\*\*)/g).map((part, i) =>
                         part.startsWith('**') && part.endsWith('**') ? (
-                          <strong key={i} className="font-semibold text-slate-900">
+                          <strong
+                            key={i}
+                            className={`font-semibold ${msg.role === 'user' ? 'text-[#FFF9EE]' : 'text-[#09291B]'}`}
+                          >
                             {part.slice(2, -2)}
                           </strong>
                         ) : (
@@ -270,33 +273,33 @@ export function ChatView({
                       )}
                     </div>
                     {msg.role === 'assistant' && (
-                      <div className="mt-3 pt-2.5 border-t border-slate-200 flex items-center justify-between gap-3 text-xs">
-                        <span className="flex items-center gap-1.5 text-slate-600">
+                      <div className="mt-3 pt-2.5 border-t border-[#E5D3B3] flex items-center justify-between gap-3 text-xs">
+                        <span className="flex items-center gap-1.5 text-stone-600">
                           {msg.verificationStatus === 'general_llm' ? (
                             <>
-                              <Sparkles className="w-3.5 h-3.5 text-blue-700" />
-                              <span className="text-blue-800 font-medium">
+                              <Sparkles className="w-3.5 h-3.5 text-amber-700" />
+                              <span className="text-amber-900 font-medium">
                                 General LLM · Not retrieved from org database
                               </span>
                             </>
                           ) : msg.verificationStatus === 'verified' ? (
                             <>
                               <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" />
-                              <span className="text-emerald-800 font-medium">
+                              <span className="text-emerald-900 font-medium">
                                 Verified against authorized memory
                               </span>
                             </>
                           ) : msg.verificationStatus === 'partial' ? (
                             <>
-                              <CheckCircle2 className="w-3.5 h-3.5 text-amber-600" />
-                              <span className="text-amber-800 font-medium">
+                              <CheckCircle2 className="w-3.5 h-3.5 text-amber-700" />
+                              <span className="text-amber-900 font-medium">
                                 Partially verified against authorized memory
                               </span>
                             </>
                           ) : (
                             <>
                               <ShieldAlert className="w-3.5 h-3.5 text-amber-700" />
-                              <span className="text-amber-800 font-medium">Not enough evidence</span>
+                              <span className="text-amber-900 font-medium">Not enough evidence</span>
                             </>
                           )}
                         </span>
@@ -308,13 +311,13 @@ export function ChatView({
               {pendingQuestion && (
                 <>
                   <div ref={lastUserMsgRef} className="flex justify-end">
-                    <div className="max-w-[85%] rounded-xl px-4 py-3 text-sm leading-relaxed bg-slate-900 text-white">
+                    <div className="max-w-[85%] rounded-xl px-4 py-3 text-sm leading-relaxed bg-[#0C3320] text-[#FFF9EE]">
                       <div className="whitespace-pre-wrap">{pendingQuestion.text}</div>
                     </div>
                   </div>
                   <div className="flex justify-start">
-                    <div className="max-w-[85%] rounded-xl px-4 py-3 text-sm leading-relaxed bg-slate-50 border border-slate-200 text-slate-600 inline-flex items-center gap-2">
-                      <Loader2 className="w-4 h-4 animate-spin text-blue-700 shrink-0" />
+                    <div className="max-w-[85%] rounded-xl px-4 py-3 text-sm leading-relaxed bg-[#FCF5E7] border border-[#E5D3B3] text-stone-600 inline-flex items-center gap-2">
+                      <Loader2 className="w-4 h-4 animate-spin text-[#0C3320] shrink-0" />
                       <span>
                         {pendingQuestion.mode === 'org_memory'
                           ? 'Searching authorized org memory...'
@@ -333,10 +336,10 @@ export function ChatView({
             e.preventDefault();
             askQuestion(question);
           }}
-          className="px-6 py-4 border-t border-slate-200 bg-white space-y-2"
+          className="px-6 py-4 border-t border-[#E5D3B3] bg-[#FFFDF8] space-y-2"
         >
           {error && (
-            <p role="alert" className="text-xs text-red-700 max-w-3xl mx-auto">
+            <p role="alert" className="text-xs text-red-800 max-w-3xl mx-auto">
               {error}
             </p>
           )}
@@ -356,13 +359,13 @@ export function ChatView({
                     ? 'Ask a question strictly against authorized org memory...'
                     : 'Ask about org memory or send a general message...'
               }
-              className="flex-1 px-3.5 py-2.5 text-sm border border-slate-300 rounded-lg text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600"
+              className="flex-1 px-3.5 py-2.5 text-sm bg-[#FCF5E7] border border-[#DCC6A1] rounded-lg text-[#162019] placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-[#0C3320] focus:border-[#0C3320]"
             />
             <button
               type="submit"
               disabled={loading}
               aria-label="Send question"
-              className="px-4 py-2.5 text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 disabled:opacity-50 rounded-lg inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+              className="px-4 py-2.5 text-sm font-medium text-[#FFF9EE] bg-[#0C3320] hover:bg-[#082416] disabled:opacity-50 rounded-lg inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
             >
               <Send className="w-4 h-4" />
               {loading

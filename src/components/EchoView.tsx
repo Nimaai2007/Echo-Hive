@@ -117,12 +117,12 @@ export function EchoView({ user, projects }: EchoViewProps) {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl font-bold text-slate-900">Echo</h1>
-          <p className="text-sm text-slate-600 mt-1">
+          <h1 className="font-display text-2xl font-bold text-[#162019]">Echo</h1>
+          <p className="text-sm text-stone-600 mt-1">
             Forgotten decisions, superseded policies, and past lessons highlighted across your authorized projects.
           </p>
         </div>
-        <p className="text-xs font-mono text-slate-500 tabular-nums whitespace-nowrap">
+        <p className="text-xs font-mono text-stone-500 tabular-nums whitespace-nowrap">
           {visibleCards.length} {visibleCards.length === 1 ? 'highlight' : 'highlights'} shown
         </p>
       </div>
@@ -132,7 +132,7 @@ export function EchoView({ user, projects }: EchoViewProps) {
         <div
           role="group"
           aria-label="Filter forgotten decisions by type"
-          className="inline-flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg"
+          className="inline-flex flex-wrap items-center gap-1 p-1 bg-[#F5E7CE] border border-[#E5D3B3] rounded-lg"
         >
           {FILTER_OPTIONS.map((opt) => {
             const active = categoryFilter === opt.id;
@@ -143,8 +143,8 @@ export function EchoView({ user, projects }: EchoViewProps) {
                 onClick={() => setCategoryFilter(opt.id)}
                 className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
                   active
-                    ? 'bg-white text-slate-900 shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-[#FFFDF8] text-[#09291B] shadow-xs'
+                    : 'text-stone-600 hover:text-[#162019]'
                 }`}
               >
                 {opt.label}
@@ -154,14 +154,14 @@ export function EchoView({ user, projects }: EchoViewProps) {
         </div>
 
         <div className="flex items-center gap-2">
-          <label htmlFor="echo-project-filter" className="text-xs text-slate-500 whitespace-nowrap">
+          <label htmlFor="echo-project-filter" className="text-xs text-stone-600 whitespace-nowrap">
             Project
           </label>
           <select
             id="echo-project-filter"
             value={projectFilter}
             onChange={(e) => setProjectFilter(e.target.value)}
-            className="px-3 py-1.5 text-xs border border-slate-300 rounded-lg bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+            className="px-3 py-1.5 text-xs border border-[#DCC6A1] rounded-lg bg-[#FCF5E7] text-[#162019] focus:outline-none focus:ring-2 focus:ring-[#0C3320]/20 focus:border-[#0C3320]"
           >
             <option value="all">All Accessible Projects</option>
             {availableProjects.map((p) => (
@@ -174,7 +174,7 @@ export function EchoView({ user, projects }: EchoViewProps) {
       </div>
 
       {error && (
-        <div role="alert" className="bg-white border border-red-200 rounded-xl p-4 text-sm text-red-800">
+        <div role="alert" className="bg-[#FEF2F2] border border-red-200 rounded-xl p-4 text-sm text-red-900">
           {error}
         </div>
       )}
@@ -184,20 +184,20 @@ export function EchoView({ user, projects }: EchoViewProps) {
           {[1, 2, 3, 4].map((slot) => (
             <div
               key={slot}
-              className="bg-white border border-slate-200 rounded-xl p-5 space-y-3 animate-pulse"
+              className="bg-[#FFFDF8] border border-[#E5D3B3] shadow-[0_2px_16px_rgba(186,142,66,0.08)] rounded-xl p-5 space-y-3 animate-pulse"
             >
-              <div className="h-3 w-48 bg-slate-100 rounded" />
-              <div className="h-5 w-3/4 bg-slate-100 rounded" />
-              <div className="h-12 w-full bg-slate-100 rounded" />
+              <div className="h-3 w-48 bg-[#F5E7CE] rounded" />
+              <div className="h-5 w-3/4 bg-[#F5E7CE] rounded" />
+              <div className="h-12 w-full bg-[#F5E7CE] rounded" />
             </div>
           ))}
         </div>
       ) : visibleCards.length === 0 ? (
-        <div className="bg-white border border-slate-200 rounded-xl p-10 text-center space-y-2">
-          <p className="font-display text-base font-semibold text-slate-900">
+        <div className="bg-[#FFFDF8] border border-[#E5D3B3] shadow-[0_2px_16px_rgba(186,142,66,0.08)] rounded-xl p-10 text-center space-y-2">
+          <p className="font-display text-base font-semibold text-[#162019]">
             No forgotten decisions match this filter
           </p>
-          <p className="text-sm text-slate-500">
+          <p className="text-sm text-stone-600">
             Switch the category or project filter above to view all resurfaced decisions and precedents.
           </p>
           {(categoryFilter !== 'all' || projectFilter !== 'all') && (
@@ -207,7 +207,7 @@ export function EchoView({ user, projects }: EchoViewProps) {
                 setCategoryFilter('all');
                 setProjectFilter('all');
               }}
-              className="mt-2 px-4 py-2 text-xs font-medium text-slate-700 border border-slate-300 hover:bg-slate-50 rounded-lg transition-colors"
+              className="mt-2 px-4 py-2 text-xs font-medium text-[#0C3320] bg-[#FCF5E7] border border-[#DCC6A1] hover:bg-[#F5E7CE] rounded-lg transition-colors"
             >
               Reset Filters
             </button>
@@ -218,12 +218,12 @@ export function EchoView({ user, projects }: EchoViewProps) {
           {visibleCards.map((card) => (
             <article
               key={card.id}
-              className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col justify-between gap-4"
+              className="bg-[#FFFDF8] border border-[#E5D3B3] shadow-[0_2px_16px_rgba(186,142,66,0.08)] rounded-xl p-5 flex flex-col justify-between gap-4"
             >
               <div className="space-y-2.5">
                 {/* Quiet unboxed metadata line */}
-                <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
-                  <span className="font-medium text-slate-700">{card.projectName}</span>
+                <div className="flex flex-wrap items-center gap-1.5 text-xs text-stone-500">
+                  <span className="font-medium text-[#0C3320]">{card.projectName}</span>
                   <span aria-hidden="true">·</span>
                   <span>{CATEGORY_LABELS[card.category]}</span>
                   <span aria-hidden="true">·</span>
@@ -231,35 +231,35 @@ export function EchoView({ user, projects }: EchoViewProps) {
                 </div>
 
                 {/* Card title */}
-                <h2 className="font-display text-base font-semibold text-slate-900 leading-snug">
+                <h2 className="font-display text-base font-semibold text-[#162019] leading-snug">
                   {card.title}
                 </h2>
 
                 {/* Concise highlight explanation */}
-                <p className="text-sm text-slate-600 leading-relaxed">{card.summary}</p>
+                <p className="text-sm text-stone-600 leading-relaxed">{card.summary}</p>
 
                 {card.triggerTitle && (
-                  <p className="text-xs text-slate-500">
-                    <span className="font-medium text-slate-700">Resurfaced by:</span>{' '}
+                  <p className="text-xs text-stone-500">
+                    <span className="font-medium text-stone-700">Resurfaced by:</span>{' '}
                     {card.triggerTitle}
                   </p>
                 )}
 
                 {card.supersededByTitle && (
-                  <p className="text-xs text-slate-500">
-                    <span className="font-medium text-slate-700">Replaced by:</span>{' '}
+                  <p className="text-xs text-stone-500">
+                    <span className="font-medium text-stone-700">Replaced by:</span>{' '}
                     {card.supersededByTitle}
                   </p>
                 )}
               </div>
 
-              <div className="pt-3 border-t border-slate-100 flex items-end justify-between gap-4">
+              <div className="pt-3 border-t border-[#EFE1C9] flex items-end justify-between gap-4">
                 <div className="min-w-0 space-y-1">
-                  <p className="text-xs text-slate-500 truncate">
-                    <span className="font-medium text-slate-700">Source:</span> {card.sourceTitle}
+                  <p className="text-xs text-stone-500 truncate">
+                    <span className="font-medium text-stone-700">Source:</span> {card.sourceTitle}
                   </p>
                   {card.sourceSpan && (
-                    <p className="text-xs text-slate-400 line-clamp-2 italic">
+                    <p className="text-xs text-stone-500 line-clamp-2 italic">
                       &ldquo;{card.sourceSpan}&rdquo;
                     </p>
                   )}
@@ -275,8 +275,8 @@ export function EchoView({ user, projects }: EchoViewProps) {
                       aria-pressed={card.userVote === 'up'}
                       className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-mono tabular-nums rounded-lg border transition-colors ${
                         card.userVote === 'up'
-                          ? 'bg-blue-50 border-blue-200 text-blue-800'
-                          : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                          ? 'bg-[#EAF4EE] border-[#9FC4AD] text-[#0C3320]'
+                          : 'bg-[#FCF5E7] border-[#E5D3B3] text-stone-600 hover:bg-[#F5E7CE] hover:text-[#162019]'
                       }`}
                     >
                       <ThumbsUp className="w-3.5 h-3.5" />
@@ -290,8 +290,8 @@ export function EchoView({ user, projects }: EchoViewProps) {
                       aria-pressed={card.userVote === 'down'}
                       className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-mono tabular-nums rounded-lg border transition-colors ${
                         card.userVote === 'down'
-                          ? 'bg-slate-100 border-slate-300 text-slate-900'
-                          : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                          ? 'bg-[#F5E7CE] border-[#C9AF82] text-[#162019]'
+                          : 'bg-[#FCF5E7] border-[#E5D3B3] text-stone-600 hover:bg-[#F5E7CE] hover:text-[#162019]'
                       }`}
                     >
                       <ThumbsDown className="w-3.5 h-3.5" />
