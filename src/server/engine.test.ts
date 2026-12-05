@@ -507,11 +507,23 @@ test('Gemini & Embedding Adapter: 384-dim L2-normalized embeddings, 6000-char sl
   );
 
   // Isolate env to verify deterministic fallback & dynamic Gemini provider status labels
-  const prevKey = process.env.GEMINI_API_KEY;
-  const prevModel = process.env.GEMINI_MODEL;
-  const prevEmbed = process.env.GEMINI_EMBEDDING_MODEL;
+  const prev = {
+    GEMINI_API_KEY: process.env.GEMINI_API_KEY,
+    GOOGLE_API_KEY: process.env.GOOGLE_API_KEY,
+    API_KEY: process.env.API_KEY,
+    LLM_API_KEY: process.env.LLM_API_KEY,
+    LLM_BASE_URL: process.env.LLM_BASE_URL,
+    LLM_MODEL_ANSWER: process.env.LLM_MODEL_ANSWER,
+    GEMINI_MODEL: process.env.GEMINI_MODEL,
+    GEMINI_EMBEDDING_MODEL: process.env.GEMINI_EMBEDDING_MODEL,
+  };
   try {
     delete process.env.GEMINI_API_KEY;
+    delete process.env.GOOGLE_API_KEY;
+    delete process.env.API_KEY;
+    delete process.env.LLM_API_KEY;
+    delete process.env.LLM_BASE_URL;
+    delete process.env.LLM_MODEL_ANSWER;
     const client = new LlmClient();
     const fallbackStatus = client.getProviderStatus();
     assert.equal(fallbackStatus.provider, 'deterministic_fallback');
@@ -529,6 +541,15 @@ test('Gemini & Embedding Adapter: 384-dim L2-normalized embeddings, 6000-char sl
     assert.match(formulated.rewrittenQuery, /JWT|localStorage/i);
     assert.ok(formulated.searchTerms.length >= 2);
 
+    // GOOGLE_API_KEY and bare LLM_API_KEY (without custom OpenAI base/models) also activate Gemini
+    process.env.GOOGLE_API_KEY = 'test-google-key';
+    assert.equal(client.getActiveProvider(), 'gemini_live');
+    delete process.env.GOOGLE_API_KEY;
+
+    process.env.LLM_API_KEY = 'test-bare-gemini-key';
+    assert.equal(client.getActiveProvider(), 'gemini_live');
+    delete process.env.LLM_API_KEY;
+
     process.env.GEMINI_API_KEY = 'test-only-gemini-key';
     process.env.GEMINI_MODEL = 'gemini-4-hydrogen';
     process.env.GEMINI_EMBEDDING_MODEL = 'gemini-embedding-2';
@@ -538,12 +559,10 @@ test('Gemini & Embedding Adapter: 384-dim L2-normalized embeddings, 6000-char sl
     assert.equal(liveStatus.configuredModels.answer, 'gemini-4-hydrogen');
     assert.equal(liveStatus.configuredModels.embedding, 'gemini-embedding-2');
   } finally {
-    if (prevKey === undefined) delete process.env.GEMINI_API_KEY;
-    else process.env.GEMINI_API_KEY = prevKey;
-    if (prevModel === undefined) delete process.env.GEMINI_MODEL;
-    else process.env.GEMINI_MODEL = prevModel;
-    if (prevEmbed === undefined) delete process.env.GEMINI_EMBEDDING_MODEL;
-    else process.env.GEMINI_EMBEDDING_MODEL = prevEmbed;
+    for (const [k, v] of Object.entries(prev)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
   }
 });
 

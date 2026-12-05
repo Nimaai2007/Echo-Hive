@@ -78,20 +78,40 @@ export class LlmQuotaOrRateLimitError extends Error {
 }
 
 const DEFAULT_GEMINI_TEXT_MODEL = 'gemini-4-hydrogen';
-const FALLBACK_GEMINI_TEXT_CANDIDATES = ['gemini-4-hydrogen', 'gemini-3.1-flash-lite'];
+const FALLBACK_GEMINI_TEXT_CANDIDATES = [
+  'gemini-4-hydrogen',
+  'gemini-3.1-flash-lite',
+  'gemini-2.5-flash',
+];
 const DEFAULT_GEMINI_EMBEDDING_MODEL = 'gemini-embedding-2';
 const FALLBACK_GEMINI_EMBEDDING_CANDIDATES = ['gemini-embedding-2', 'gemini-embedding-001'];
 
 function loadConfig(): LlmConfig {
   const defaultGemini = (process.env.GEMINI_MODEL || DEFAULT_GEMINI_TEXT_MODEL).trim();
+  const explicitGeminiKey = (
+    process.env.GEMINI_API_KEY ||
+    process.env.GOOGLE_API_KEY ||
+    process.env.API_KEY ||
+    ''
+  ).trim();
+  const rawLlmApiKey = (process.env.LLM_API_KEY || '').trim();
+  const hasCustomLlmBase = Boolean((process.env.LLM_BASE_URL || '').trim());
+  const hasCustomLlmModel = Boolean(
+    (process.env.LLM_MODEL_EXTRACT || '').trim() ||
+      (process.env.LLM_MODEL_JUDGE || '').trim() ||
+      (process.env.LLM_MODEL_ANSWER || '').trim(),
+  );
+  const geminiApiKey =
+    explicitGeminiKey || (!hasCustomLlmBase && !hasCustomLlmModel && rawLlmApiKey ? rawLlmApiKey : '');
+
   return {
-    geminiApiKey: (process.env.GEMINI_API_KEY || '').trim(),
+    geminiApiKey,
     geminiModelExtract: (process.env.GEMINI_MODEL_EXTRACT || defaultGemini).trim(),
     geminiModelJudge: (process.env.GEMINI_MODEL_JUDGE || defaultGemini).trim(),
     geminiModelAnswer: (process.env.GEMINI_MODEL_ANSWER || defaultGemini).trim(),
     geminiEmbeddingModel: (process.env.GEMINI_EMBEDDING_MODEL || DEFAULT_GEMINI_EMBEDDING_MODEL).trim(),
     baseUrl: (process.env.LLM_BASE_URL || 'https://api.prod.adaptionlabs.ai/api/v1').replace(/\/+$/, ''),
-    apiKey: (process.env.LLM_API_KEY || '').trim(),
+    apiKey: rawLlmApiKey,
     modelExtract: (process.env.LLM_MODEL_EXTRACT || '').trim(),
     modelJudge: (process.env.LLM_MODEL_JUDGE || '').trim(),
     modelAnswer: (process.env.LLM_MODEL_ANSWER || '').trim(),
@@ -1408,7 +1428,7 @@ export class LlmClient {
     return {
       answer: configured
         ? 'The live LLM provider is currently unreachable for this message. Your Org Memory retrieval pipeline remains unaffected—switch to Org Memory mode to query indexed documents, or check your network/API configuration.'
-        : 'No live LLM API key is configured for conceptual General LLM responses (set GEMINI_API_KEY or LLM_API_KEY in .env). Your Org Memory retrieval pipeline works independently—switch to Org Memory mode to search indexed documents.',
+        : 'No live LLM API key is configured for conceptual General LLM responses (set GEMINI_API_KEY in your Render service Environment Variables or local .env). Your Org Memory retrieval pipeline works independently—switch to Org Memory mode to search indexed documents.',
       provider: 'deterministic_fallback',
     };
   }
