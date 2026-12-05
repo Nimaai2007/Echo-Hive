@@ -479,6 +479,17 @@ app.get('/api/projects/:id/history', requireAuth, (req, res) => {
   }
 });
 
+app.get('/api/projects/:id/decisions', requireAuth, (req, res) => {
+  try {
+    const decisions = engine.getProjectDecisionsForUser(req.authUser!, req.params.id);
+    res.json(decisions);
+  } catch (err) {
+    res.status(403).json({
+      error: err instanceof Error ? err.message : 'Access denied to project decisions.',
+    });
+  }
+});
+
 // --- History Actions: Conflict Resolution, Echo Feedback, Live Echo Probe ---
 
 app.post('/api/conflicts/:id/resolve', requireAuth, (req, res) => {

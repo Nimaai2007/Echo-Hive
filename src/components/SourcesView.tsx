@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { FolderInput, FolderOpen, Mic, MicOff, RefreshCw, ShieldCheck, TextCursorInput } from 'lucide-react';
+import { FolderInput, FolderOpen, Mic, MicOff, RefreshCw, ShieldCheck } from 'lucide-react';
 import type { AclLevel, ConnectorId, ConnectorStatus, Project, PublicUser, SourceDocument, SttStatus } from '../shared/types';
 import { apiFetch, formatDateTime } from '../lib/api';
 
@@ -60,13 +60,6 @@ export function SourcesView({ user }: SourcesViewProps) {
   const [syncingId, setSyncingId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
-  // Paste transcript form
-  const [pasteTitle, setPasteTitle] = useState('');
-  const [pasteProject, setPasteProject] = useState('project-atlas');
-  const [pasteAcl, setPasteAcl] = useState<AclLevel>('public');
-  const [pasteContent, setPasteContent] = useState('');
-  const [submittingPaste, setSubmittingPaste] = useState(false);
-
   // Project folder path ingestion form
   const [folderPath, setFolderPath] = useState('');
   const [folderProject, setFolderProject] = useState('project-atlas');
@@ -88,8 +81,7 @@ export function SourcesView({ user }: SourcesViewProps) {
   async function loadSources() {
     const res = await apiFetch<SourcesPayload>('/api/sources');
     setData(res);
-    if (res.projects.length > 0 && !res.projects.some((p) => p.id === pasteProject)) {
-      setPasteProject(res.projects[0].id);
+    if (res.projects.length > 0 && !res.projects.some((p) => p.id === folderProject)) {
       setFolderProject(res.projects[0].id);
       setAudioProject(res.projects[0].id);
     }
@@ -116,48 +108,6 @@ export function SourcesView({ user }: SourcesViewProps) {
       setFeedback({ type: 'err', text: err instanceof Error ? err.message : 'Connector sync failed.' });
     } finally {
       setSyncingId(null);
-    }
-  }
-
-  async function handlePasteSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!pasteTitle.trim() || !pasteContent.trim()) {
-      setFeedback({ type: 'err', text: 'Title and text/transcript content are required.' });
-      return;
-    }
-    setSubmittingPaste(true);
-    setFeedback(null);
-    try {
-      const res = await apiFetch<{
-        status: string;
-        extractedUnits: unknown[];
-        evolutionActions: Array<{ action: string; reason: string }>;
-        createdConflicts: unknown[];
-        createdEchoes: unknown[];
-      }>('/api/ingest/text', {
-        method: 'POST',
-        body: JSON.stringify({
-          title: pasteTitle,
-          projectId: pasteProject,
-          aclLevel: pasteAcl,
-          content: pasteContent,
-        }),
-      });
-      const actions = res.evolutionActions.map((a) => a.action).join(', ') || 'new';
-      setFeedback({
-        type: 'ok',
-        text:
-          res.status === 'skipped_unchanged'
-            ? 'Skipped unchanged document (matching SHA-256 hash).'
-            : `Ingested "${pasteTitle}" — extracted ${res.extractedUnits.length} unit(s) [${actions}], ${res.createdConflicts.length} conflict(s), ${res.createdEchoes.length} echo(es).`,
-      });
-      setPasteTitle('');
-      setPasteContent('');
-      await loadSources();
-    } catch (err) {
-      setFeedback({ type: 'err', text: err instanceof Error ? err.message : 'Paste ingestion failed.' });
-    } finally {
-      setSubmittingPaste(false);
     }
   }
 
@@ -351,7 +301,7 @@ export function SourcesView({ user }: SourcesViewProps) {
         <div>
           <h1 className="font-display text-2xl font-bold text-slate-900">Sources & Ingestion</h1>
           <p className="text-sm text-slate-600 mt-1">
-            Ingest project folders, manage connectors, or paste meeting transcripts with automatic secret scanning, PII redaction, and hash deduplication.
+            Ingest project folders, sync data connectors, or transcribe meeting audio with automatic secret scanning, PII redaction, and hash deduplication.
           </p>
         </div>
         <div className="text-xs text-slate-500 font-mono">
@@ -629,114 +579,14 @@ export function SourcesView({ user }: SourcesViewProps) {
         </div>
       </section>
 
-      {/* Paste Transcript + Audio Transcription Upload */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Paste text / meeting transcript */}
+      {/* Audio Transcription Upload (Hugging Face Trelis/whisper-small-llm-lingo via env) */}
+      <section>
         <form
-          onSubmit={handlePasteSubmit}
-          className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-6 space-y-4"
+          onSubmit={handleAudioUpload}
+          className={`border rounded-xl p-6 space-y-3 ${
+            data.sttConfigured ? 'bg-white border-slate-200' : 'bg-slate-50 border-slate-200'
+          }`}
         >
-          <div className="flex items-center gap-2">
-            <TextCursorInput className="w-4 h-4 text-blue-700" />
-            <h2 className="font-display text-base font-semibold text-slate-900">
-              Paste Text / Meeting Transcript
-            </h2>
-          </div>
-          <p className="text-xs text-slate-500">
-            Ingest plain text, ADR drafts, or meeting transcripts directly into the extraction, evolution, and Echo pipelines.
-          </p>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="sm:col-span-2">
-              <label htmlFor="paste-title" className="block text-xs font-medium text-slate-700 mb-1">
-                Document Title
-              </label>
-              <input
-                id="paste-title"
-                type="text"
-                disabled={!canWrite}
-                value={pasteTitle}
-                onChange={(e) => setPasteTitle(e.target.value)}
-                placeholder="e.g., ADR-024: Reversal to WebAuthn Passkey Sessions"
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600 disabled:bg-slate-50"
-              />
-            </div>
-
-            <div>
-              <label htmlFor="paste-project" className="block text-xs font-medium text-slate-700 mb-1">
-                Project
-              </label>
-              <select
-                id="paste-project"
-                disabled={!canWrite}
-                value={pasteProject}
-                onChange={(e) => setPasteProject(e.target.value)}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white disabled:bg-slate-50"
-              >
-                {data.projects.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-                <option value="org-public">Org Public</option>
-              </select>
-            </div>
-
-            <div>
-              <label htmlFor="paste-acl" className="block text-xs font-medium text-slate-700 mb-1">
-                Access Level (ACL)
-              </label>
-              <select
-                id="paste-acl"
-                disabled={!canWrite}
-                value={pasteAcl}
-                onChange={(e) => setPasteAcl(e.target.value as AclLevel)}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white disabled:bg-slate-50"
-              >
-                <option value="public">Public (All project members & Viewers)</option>
-                <option value="member">Member (Admin, Manager, Member)</option>
-                {canWriteRestricted && <option value="restricted">Restricted (Admin & Manager only)</option>}
-              </select>
-            </div>
-          </div>
-
-          <div>
-            <label htmlFor="paste-content" className="block text-xs font-medium text-slate-700 mb-1">
-              Text or Transcript Content
-            </label>
-            <textarea
-              id="paste-content"
-              rows={4}
-              disabled={!canWrite}
-              value={pasteContent}
-              onChange={(e) => setPasteContent(e.target.value)}
-              placeholder="Paste decision text, reversal rationale, or meeting notes..."
-              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600 disabled:bg-slate-50"
-            />
-          </div>
-
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-xs text-slate-500">
-              {canWrite ? 'Secret scanner & PII redactor active.' : 'Viewer role is read-only.'}
-            </span>
-            <button
-              type="submit"
-              disabled={!canWrite || submittingPaste}
-              className="px-4 py-2 text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 disabled:opacity-45 rounded-lg transition-colors whitespace-nowrap shrink-0"
-            >
-              {submittingPaste ? 'Ingesting...' : 'Ingest Text'}
-            </button>
-          </div>
-        </form>
-
-        {/* Audio Upload (Hugging Face Trelis/whisper-small-llm-lingo via env) */}
-        <div className="lg:col-span-5">
-          <form
-            onSubmit={handleAudioUpload}
-            className={`border rounded-xl p-6 space-y-3 ${
-              data.sttConfigured ? 'bg-white border-slate-200' : 'bg-slate-50 border-slate-200'
-            }`}
-          >
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 {data.sttConfigured ? (
@@ -837,9 +687,8 @@ export function SourcesView({ user }: SourcesViewProps) {
                   {transcribing ? 'Transcribing & Indexing...' : 'Transcribe & Ingest Audio'}
                 </button>
               </>
-            )}
-          </form>
-        </div>
+          )}
+        </form>
       </section>
 
       {/* Accessible Document Index Table */}

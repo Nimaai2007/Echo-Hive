@@ -382,3 +382,55 @@ export interface ProjectHistoryResponse {
   head: ProjectHistoryHead;
 }
 
+export type DecisionChangeType = 'superseded' | 'conflicting' | 'extended' | 'new';
+
+export interface DecisionSnapshot {
+  id: string;
+  topic: string;
+  title: string;
+  summary: string;
+  rationale?: string;
+  alternatives: string[];
+  owner: string;
+  date: string;
+  dueDate?: string;
+  status: 'active' | 'superseded' | 'conflicting';
+  sourceDocId: string;
+  sourceTitle: string;
+  sourceUri: string;
+  sourceSpan: string;
+  aclLevel: AclLevel;
+  supersededById?: string | null;
+  extendsId?: string | null;
+}
+
+export interface DecisionComparisonItem {
+  id: string;
+  changeType: DecisionChangeType;
+  topic: string;
+  reason: string;
+  date: string;
+  previousDecision: DecisionSnapshot | null;
+  newDecision: DecisionSnapshot | null;
+  conflictId?: string;
+  conflictStatus?: 'open' | 'resolved';
+  resolutionNote?: string;
+  resolvedBy?: string;
+  resolvedAt?: string;
+  locked?: boolean;
+}
+
+export interface ProjectDecisionsResponse {
+  project: Project;
+  decisions: DecisionSnapshot[];
+  comparisons: DecisionComparisonItem[];
+  counts: {
+    totalDecisions: number;
+    superseded: number;
+    conflicting: number;
+    extended: number;
+    newlyAdded: number;
+  };
+}
+
+

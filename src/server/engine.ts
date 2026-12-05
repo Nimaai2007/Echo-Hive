@@ -14,6 +14,7 @@ import type {
   MaskedConflictView,
   MemoryUnit,
   Project,
+  ProjectDecisionsResponse,
   ProjectHistoryResponse,
   PublicUser,
   Role,
@@ -22,6 +23,7 @@ import type {
 } from '../shared/types';
 import { cogneeClient, tokenize } from './cognee_client';
 import { fetchConnectorRecords } from './connectors';
+import { buildProjectDecisions } from './decision_view';
 import { buildProjectHistory } from './history_builder';
 import { llmClient } from './llm_client';
 import {
@@ -700,6 +702,21 @@ export class EchoHiveEngine {
       echoes: this.echoes,
       entities: this.entities,
       relations: this.relations,
+    });
+  }
+
+  public getProjectDecisionsForUser(user: User, projectId: string): ProjectDecisionsResponse {
+    const accessibleProjects = this.getAccessibleProjects(user);
+    const project = accessibleProjects.find((p) => p.id === projectId);
+    if (!project) {
+      throw new Error('Access denied: you do not have permission to view decisions for this project.');
+    }
+    return buildProjectDecisions({
+      user,
+      project,
+      documents: this.documents,
+      memoryUnits: this.memoryUnits,
+      conflicts: this.conflicts,
     });
   }
 

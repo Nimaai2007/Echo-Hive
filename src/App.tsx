@@ -2,21 +2,24 @@ import React, { useEffect, useState } from 'react';
 import {
   Database,
   GitBranch,
+  GitCompareArrows,
   LogOut,
   Menu,
   MessageSquare,
+  Plus,
   Shield,
   X,
 } from 'lucide-react';
-import type { Project, PublicUser } from './shared/types';
+import type { ChatSession, Project, PublicUser } from './shared/types';
 import { apiFetch, setAuthToken } from './lib/api';
 import { AdminView } from './components/AdminView';
 import { ChatView } from './components/ChatView';
+import { DecisionsView } from './components/DecisionsView';
 import { LoginView } from './components/LoginView';
 import { ProjectHistoryView } from './components/ProjectHistoryView';
 import { SourcesView } from './components/SourcesView';
 
-type NavTab = 'chat' | 'sources' | 'history' | 'admin';
+type NavTab = 'chat' | 'sources' | 'decisions' | 'history' | 'admin';
 
 const NAV_ITEMS: Array<{
   id: NavTab;
@@ -26,6 +29,7 @@ const NAV_ITEMS: Array<{
 }> = [
   { id: 'chat', label: 'Chat', icon: MessageSquare },
   { id: 'sources', label: 'Sources & Upload', icon: Database },
+  { id: 'decisions', label: 'Decisions', icon: GitCompareArrows },
   { id: 'history', label: 'Project History', icon: GitBranch },
   { id: 'admin', label: 'Admin', icon: Shield, adminOnly: true },
 ];
@@ -35,6 +39,10 @@ export default function App() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [activeTab, setActiveTab] = useState<NavTab>('chat');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  // Chat sessions synced between the Chat sub-tab bar in the sidebar column and ChatView
+  const [chatSessions, setChatSessions] = useState<ChatSession[]>([]);
+  const [activeChatSessionId, setActiveChatSessionId] = useState<string | null>(null);
 
   // Support ?autostart=1 for rapid verification while keeping real credential login as default
   useEffect(() => {
@@ -51,6 +59,20 @@ export default function App() {
         .catch(() => {});
     }
   }, []);
+
+  useEffect(() => {
+    if (!user) {
+      setChatSessions([]);
+      setActiveChatSessionId(null);
+      return;
+    }
+    apiFetch<{ sessions: ChatSession[] }>('/api/chat/sessions')
+      .then((res) => {
+        setChatSessions(res.sessions);
+        setActiveChatSessionId(res.sessions.length > 0 ? res.sessions[0].id : null);
+      })
+      .catch(() => {});
+  }, [user?.id]);
 
   async function handleAuthenticated(token: string, authedUser: PublicUser) {
     setAuthToken(token);
@@ -69,8 +91,32 @@ export default function App() {
     setAuthToken(null);
     setUser(null);
     setProjects([]);
+    setChatSessions([]);
+    setActiveChatSessionId(null);
     setActiveTab('chat');
     setMobileMenuOpen(false);
+  }
+
+  function handleNewChat(closeMobile = false) {
+    setActiveChatSessionId(null);
+    setActiveTab('chat');
+    if (closeMobile) setMobileMenuOpen(false);
+  }
+
+  function handleSelectChatSession(sessionId: string, closeMobile = false) {
+    setActiveChatSessionId(sessionId);
+    setActiveTab('chat');
+    if (closeMobile) setMobileMenuOpen(false);
+  }
+
+  function handleChatSessionUpdated(updated: ChatSession) {
+    setChatSessions((prev) => {
+      const exists = prev.some((s) => s.id === updated.id);
+      return exists
+        ? prev.map((s) => (s.id === updated.id ? updated : s))
+        : [updated, ...prev];
+    });
+    setActiveChatSessionId(updated.id);
   }
 
   if (!user) {
@@ -79,6 +125,79 @@ export default function App() {
 
   const visibleNav = NAV_ITEMS.filter((item) => !item.adminOnly || user.role === 'admin');
   const currentNavLabel = visibleNav.find((n) => n.id === activeTab)?.label || 'Chat';
+
+  function renderNavItems(closeMobile = false) {
+    return visibleNav.map((item) => {
+      const Icon = item.icon;
+      const active = activeTab === item.id;
+      return (
+        <div key={item.id}>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab(item.id);
+              if (closeMobile) setMobileMenuOpen(false);
+            }}
+            className={`w-full flex items-center gap-2.5 px-3 py-2 text-sm font-medium rounded-lg transition-colors whitespace-nowrap ${
+              active
+                ? 'bg-blue-50 text-blue-800'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+            }`}
+          >
+            <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-blue-700' : 'text-slate-400'}`} />
+            <span>{item.label}</span>
+          </button>
+
+          {/* Sub-tab bar under Chat in the sidebar column */}
+          {item.id === 'chat' && (
+            <div
+              role="group"
+              aria-label="Chat sessions"
+              data-testid={closeMobile ? 'mobile-chat-subtabs' : 'chat-subtabs'}
+              className="mt-1 ml-4 pl-2.5 border-l border-slate-200 space-y-0.5 max-h-52 overflow-y-auto"
+            >
+              <button
+                type="button"
+                onClick={() => handleNewChat(closeMobile)}
+                aria-current={activeTab === 'chat' && activeChatSessionId === null ? 'page' : undefined}
+                className={`w-full flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+                  activeTab === 'chat' && activeChatSessionId === null
+                    ? 'bg-slate-100 text-slate-900'
+                    : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50'
+                }`}
+              >
+                <Plus className="w-3.5 h-3.5 shrink-0" />
+                <span>New chat</span>
+              </button>
+
+              {chatSessions.map((session) => {
+                const sessionActive = activeTab === 'chat' && activeChatSessionId === session.id;
+                return (
+                  <button
+                    key={session.id}
+                    type="button"
+                    onClick={() => handleSelectChatSession(session.id, closeMobile)}
+                    aria-current={sessionActive ? 'page' : undefined}
+                    title={session.title}
+                    className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 text-xs rounded-md transition-colors text-left ${
+                      sessionActive
+                        ? 'bg-blue-50/80 text-blue-800 font-medium'
+                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                    }`}
+                  >
+                    <span className="truncate min-w-0">{session.title}</span>
+                    <span className="font-mono text-[10px] text-slate-400 tabular-nums shrink-0">
+                      {session.messages.length}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      );
+    });
+  }
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] flex">
@@ -91,25 +210,7 @@ export default function App() {
         </div>
 
         <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto" aria-label="Primary navigation">
-          {visibleNav.map((item) => {
-            const Icon = item.icon;
-            const active = activeTab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setActiveTab(item.id)}
-                className={`w-full flex items-center gap-2.5 px-3 py-2 text-sm font-medium rounded-lg transition-colors whitespace-nowrap ${
-                  active
-                    ? 'bg-blue-50 text-blue-800'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                }`}
-              >
-                <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-blue-700' : 'text-slate-400'}`} />
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
+          {renderNavItems(false)}
         </nav>
 
         <div className="p-4 border-t border-slate-200 space-y-2.5">
@@ -145,27 +246,8 @@ export default function App() {
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <nav className="flex-1 p-3 space-y-1">
-              {visibleNav.map((item) => {
-                const Icon = item.icon;
-                const active = activeTab === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => {
-                      setActiveTab(item.id);
-                      setMobileMenuOpen(false);
-                    }}
-                    className={`w-full flex items-center gap-2.5 px-3 py-2 text-sm font-medium rounded-lg ${
-                      active ? 'bg-blue-50 text-blue-800' : 'text-slate-600'
-                    }`}
-                  >
-                    <Icon className="w-4 h-4 shrink-0" />
-                    <span>{item.label}</span>
-                  </button>
-                );
-              })}
+            <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
+              {renderNavItems(true)}
             </nav>
             <div className="p-4 border-t border-slate-200">
               <button
@@ -220,8 +302,16 @@ export default function App() {
         </header>
 
         <main className="flex-1 p-6 max-w-7xl w-full mx-auto">
-          {activeTab === 'chat' && <ChatView user={user} />}
+          {activeTab === 'chat' && (
+            <ChatView
+              user={user}
+              sessions={chatSessions}
+              activeSessionId={activeChatSessionId}
+              onSessionUpdated={handleChatSessionUpdated}
+            />
+          )}
           {activeTab === 'sources' && <SourcesView user={user} />}
+          {activeTab === 'decisions' && <DecisionsView user={user} projects={projects} />}
           {activeTab === 'history' && <ProjectHistoryView user={user} projects={projects} />}
           {activeTab === 'admin' && <AdminView user={user} />}
         </main>

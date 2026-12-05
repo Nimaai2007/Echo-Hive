@@ -66,3 +66,67 @@ export function filterHistoryGraph(
 
   return { nodes: filteredNodes, edges: filteredEdges };
 }
+
+const TRAILING_CONNECTORS = new Set([
+  'a',
+  'an',
+  'and',
+  'as',
+  'at',
+  'by',
+  'for',
+  'from',
+  'in',
+  'into',
+  'of',
+  'on',
+  'or',
+  'over',
+  'the',
+  'to',
+  'under',
+  'versus',
+  'via',
+  'vs',
+  'with',
+]);
+
+/**
+ * Produces a concise 2-3 word label to display in light grey next to each
+ * circle node in the centered Project History git-graph SVG.
+ */
+export function formatShortNodeLabel(title: string, locked?: boolean): string {
+  if (locked) return 'Locked conflict';
+
+  const cleaned = title
+    .replace(/^(decision|conflict|echo|problem|solution|deadline|update)\s*[:\-–—]\s*/i, '')
+    .trim();
+
+  const words = cleaned
+    .split(/\s+/)
+    .map((w) => w.replace(/^["'([{]+|[.,:;!?)"'\]}]+$/g, ''))
+    .filter((w) => w.length > 0 && !/^[-–—|/]+$/.test(w));
+
+  if (words.length === 0) return 'Decision';
+
+  let picked = words.slice(0, 3);
+
+  // Avoid ending a 3-word snippet on a dangling preposition/article (e.g. "Use PostgreSQL for")
+  if (picked.length === 3 && TRAILING_CONNECTORS.has(picked[2].toLowerCase())) {
+    picked = picked.slice(0, 2);
+  }
+
+  // If 3 words are overly wide, trim to 2 words for clean SVG alignment
+  if (picked.length === 3 && picked.join(' ').length > 26) {
+    picked = picked.slice(0, 2);
+  }
+
+  // Avoid ending a 2-word snippet on a dangling connector if we have a single strong word
+  if (picked.length === 2 && TRAILING_CONNECTORS.has(picked[1].toLowerCase()) && words.length >= 3) {
+    picked = [picked[0], words[2]];
+  }
+
+  const label = picked.join(' ');
+  return label.length > 26 ? `${label.slice(0, 25)}…` : label;
+}
+

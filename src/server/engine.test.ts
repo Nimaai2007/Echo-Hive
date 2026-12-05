@@ -420,5 +420,68 @@ test('Multi-Decision Extraction: single meeting document yields multiple distinc
   assert.equal(history.nodes.find((n) => n.id === 'mu-04')?.status, 'superseded');
 });
 
+test('Decisions Tab: word-level diff, field deltas, project decision view model & strict RBAC masking', async () => {
+  const { computeDecisionFieldDiffs, computeWordDiff, filterDecisionComparisons } = await import(
+    '../shared/decision_diff'
+  );
 
+  // 1. Word-level LCS diff highlights removed vs added phrases accurately
+  const diff = computeWordDiff(
+    'Store stateless JWT access tokens in browser localStorage with 24h expiry.',
+    'Store memory-bound access tokens with rotating HttpOnly refresh cookies and 15m expiry.',
+  );
+  assert.ok(diff.removedWords >= 4);
+  assert.ok(diff.addedWords >= 6);
+  assert.ok(diff.unchangedWords >= 4);
+  assert.ok(diff.left.some((s) => s.kind === 'removed' && /localStorage/i.test(s.text)));
+  assert.ok(diff.right.some((s) => s.kind === 'added' && /HttpOnly/i.test(s.text)));
 
+  // 2. Project decisions view model pairs superseded & conflicting decisions cleanly
+  const eng = new EchoHiveEngine();
+  const admin = eng.getUserByEmail('alex.admin@meridian-labs.io')!;
+  const manager = eng.getUserByEmail('elena.manager@meridian-labs.io')!;
+  const member = eng.getUserByEmail('marcus.member@meridian-labs.io')!;
+  const viewer = eng.getUserByEmail('priya.viewer@meridian-labs.io')!;
+
+  const atlasDecisions = eng.getProjectDecisionsForUser(manager, 'project-atlas');
+  assert.ok(atlasDecisions.counts.superseded >= 1);
+  assert.ok(atlasDecisions.counts.conflicting >= 1);
+  const authSuperseded = atlasDecisions.comparisons.find(
+    (c) => c.changeType === 'superseded' && c.previousDecision?.id === 'mu-03' && c.newDecision?.id === 'mu-04',
+  );
+  assert.ok(authSuperseded);
+
+  const deltas = computeDecisionFieldDiffs(
+    authSuperseded.previousDecision,
+    authSuperseded.newDecision!,
+  );
+  assert.ok(deltas.some((d) => d.field === 'Source' && d.changed));
+
+  const filtered = filterDecisionComparisons(atlasDecisions.comparisons, 'conflicting', 'ttl');
+  assert.equal(filtered.length, 1);
+  assert.equal(filtered[0].conflictId, 'conf-01');
+
+  // 3. RBAC enforcement on Decisions endpoint: Viewer denied Chimera; Member granted Chimera sees ONLY masked conflict
+  assert.throws(() => eng.getProjectDecisionsForUser(viewer, 'project-chimera'), /Access denied/i);
+
+  const managerChimera = eng.getProjectDecisionsForUser(manager, 'project-chimera');
+  assert.ok(managerChimera.decisions.some((d) => d.id === 'mu-12'));
+  assert.ok(managerChimera.comparisons.some((c) => c.conflictId === 'conf-02' && !c.locked));
+
+  eng.updateUserAccess(admin, member.id, {
+    projectIds: ['project-atlas', 'project-beacon', 'project-chimera'],
+  });
+  const memberChimera = eng.getProjectDecisionsForUser(member, 'project-chimera');
+  assert.equal(memberChimera.decisions.some((d) => d.id === 'mu-12'), false);
+  assert.doesNotMatch(JSON.stringify(memberChimera), /NordicLedger|14\.5M|doc-sec-01/i);
+  assert.ok(memberChimera.comparisons.some((c) => c.conflictId === 'conf-02' && c.locked === true));
+});
+
+test('History Graph Short Node Labels: concise 2-3 word snippets and locked node privacy', async () => {
+  const { formatShortNodeLabel } = await import('../shared/history_filters');
+
+  assert.equal(formatShortNodeLabel('Use PostgreSQL for primary transactional storage'), 'Use PostgreSQL');
+  assert.equal(formatShortNodeLabel('Decision: Adopt Rotating HttpOnly Cookies'), 'Adopt Rotating HttpOnly');
+  assert.equal(formatShortNodeLabel('Conflict: Keep 5-minute TTL on billing'), 'Keep 5-minute TTL');
+  assert.equal(formatShortNodeLabel('NordicLedger $14.5M acquisition strategy', true), 'Locked conflict');
+});
