@@ -19,7 +19,7 @@ import type {
   User,
 } from '../shared/types';
 import { tokenize } from './cognee_client';
-import { EMBEDDING_DIMENSIONS, llmClient } from './llm_client';
+import { computeLocalEmbedding, EMBEDDING_DIMENSIONS, llmClient } from './llm_client';
 
 /**
  * Parameterized SQL-level RBAC predicate enforced BEFORE rows are scored or sent to the LLM.
@@ -137,6 +137,13 @@ export class PostgresStore {
       `ALTER TABLE echoes ADD COLUMN IF NOT EXISTS matched_doc_uri TEXT`,
       `ALTER TABLE echoes ADD COLUMN IF NOT EXISTS matched_period TEXT`,
       `ALTER TABLE echoes ADD COLUMN IF NOT EXISTS user_feedback JSONB NOT NULL DEFAULT '{}'::jsonb`,
+      `ALTER TABLE projects ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()`,
+      `ALTER TABLE users ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()`,
+      `ALTER TABLE memory_units ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()`,
+      `ALTER TABLE conflicts ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()`,
+      `ALTER TABLE echoes ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()`,
+      `ALTER TABLE chat_sessions ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()`,
+      `ALTER TABLE audit_logs ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()`,
     ];
 
     for (const stmt of migrations) {
@@ -160,7 +167,7 @@ export class PostgresStore {
     const pool = new Pool({
       connectionString: databaseUrl,
       max: 10,
-      connectionTimeoutMillis: 4000,
+      connectionTimeoutMillis: Math.max(4000, Number(process.env.DB_CONNECT_TIMEOUT_MS || 15000)),
       idleTimeoutMillis: 30000,
     });
 
@@ -681,7 +688,17 @@ export class PostgresStore {
 
   public async upsertDocument(doc: SourceDocument): Promise<void> {
     if (!this.pool || !this.connected) return;
-    const emb = await llmClient.embedText(`${doc.title}\n\n${doc.content}`);
+    const textForEmbed = `${doc.title}\n\n${doc.content}`;
+    let emb: { vector: number[]; model: string };
+    try {
+      emb = await llmClient.embedText(textForEmbed);
+    } catch (err) {
+      console.warn(
+        `[db] Live embedding skipped for ${doc.id}; falling back to local-hash-384:`,
+        err instanceof Error ? err.message : String(err),
+      );
+      emb = { vector: computeLocalEmbedding(textForEmbed), model: 'local-hash-384' };
+    }
     await this.pool.query(
       `INSERT INTO source_documents
          (id, title, source, uri, version_hash, author, timestamp, content, embedding, embedding_model,

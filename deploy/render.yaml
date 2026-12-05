@@ -33,3 +33,18 @@ services:
 
       - key: COGNEE_BASE_URL
         value: http://127.0.0.1:9
+
+      - key: GEMINI_API_KEY
+        sync: false
+
+      - key: GEMINI_MODEL_EXTRACT
+        value: gemini-3.5-flash-lite
+
+      - key: GEMINI_MODEL_JUDGE
+        value: gemini-3.5-flash-lite
+
+      - key: GEMINI_MODEL_ANSWER
+        value: gemini-3.5-flash-lite
+
+      - key: GEMINI_EMBEDDING_MODEL
+        value: gemini-embedding-001
