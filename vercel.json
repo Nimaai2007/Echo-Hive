@@ -6,7 +6,7 @@
   "rewrites": [
     {
       "source": "/api/(.*)",
-      "destination": "https://echo-hive-api.onrender.com/api/$1"
+      "destination": "https://YOUR-RENDER-API.onrender.com/api/$1"
     },
     {
       "source": "/(.*)",

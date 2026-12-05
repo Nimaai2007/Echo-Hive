@@ -1,15 +1,11 @@
 
-# Echo Hive — 100% Free Prototype Deployment
+# Echo Hive — Free Deployment
+# API: Render Free
+# Database: Neon Free PostgreSQL
+# Frontend: Vercel
 #
-# Services:
-#   - Render Free: Express API
-#   - Neon Free: PostgreSQL + pgvector (external)
-#   - Vercel Hobby: Frontend (deployed separately)
-#
-# Cognee REST is intentionally disabled.
-# Echo Hive's existing local hybrid retrieval fallback remains active.
-#
-# No Render worker, private service, persistent disk, or Render database.
+# Cognee REST service is disabled.
+# Echo Hive uses its local hybrid fallback for retrieval.
 
 services:
   - type: web
@@ -23,27 +19,17 @@ services:
     healthCheckPath: /api/health
 
     envVars:
-      # Application
       - key: NODE_ENV
         value: production
 
-      # External Neon PostgreSQL connection
       - key: DATABASE_URL
-        value:"postgresql://neondb_owner:npg_JWUdB5qIHu8k@ep-winter-grass-bib5rup2.c-5.ap-southeast-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require"
-      - key: DATABASE_URL_POOLED
-        value:"postgresql://neondb_owner:npg_JWUdB5qIHu8k@ep-winter-grass-bib5rup2-pooler.c-5.ap-southeast-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require"
+        sync: false
 
-      # Application security
       - key: JWT_SECRET
         generateValue: true
 
       - key: TOKEN_ENCRYPTION_KEY
         generateValue: true
 
-      # Disable external Cognee REST.
-      # The CogneeClient adapter will use its local hybrid fallback.
       - key: COGNEE_BASE_URL
         value: http://127.0.0.1:9
-
-      # Do not enable COGNEE_AUTO_SEED.
-      # No external Cognee account or dataset provisioning is needed.
