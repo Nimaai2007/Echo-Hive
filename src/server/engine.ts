@@ -3,6 +3,7 @@ import type {
   AclLevel,
   AuditLogEntry,
   ChatMessage,
+  ChatMode,
   ChatSession,
   ConflictRecord,
   ConnectorId,
@@ -57,6 +58,73 @@ export interface IngestResult {
   evolutionActions: Array<{ unitId: string; action: string; targetId: string | null; reason: string }>;
   createdConflicts: ConflictRecord[];
   createdEchoes: EchoRecord[];
+}
+
+const GENERAL_CONVERSATIONAL_PATTERNS = [
+  /^(?:hi+|hello+|hey+|heya|yo|sup|howdy|greetings|good\s+(?:morning|afternoon|evening|night))(?:\s+(?:there|team|everyone|all|echo(?:\s+hive)?|bot|assistant))?(?:\s+how\s+(?:are\s+you|r\s+u|is\s+it\s+going|do\s+you\s+do))?$/,
+  /^(?:how\s+are\s+you|how\s+r\s+u|how'?s\s+it\s+going|what'?s\s+up|whats\s+up|how\s+do\s+you\s+do)(?:\s+(?:today|echo(?:\s+hive)?))?$/,
+  /^(?:thanks|thank\s+you|thx|ty|cheers|bye|goodbye|see\s+you|cya|ok|okay|cool|awesome|great|nice|got\s+it|sounds\s+good|noted|perfect)(?:\s+(?:echo(?:\s+hive)?|bot|assistant))?$/,
+  /^(?:who\s+are\s+you|what\s+are\s+you|what\s+can\s+you\s+do|how\s+do\s+you\s+work|help(?:\s+me)?)$/,
+];
+
+const GENERAL_SCOPED_TOPIC_TERMS = new Set<string>([
+  // Echo Hive & organizational memory concepts
+  'echo', 'hive', 'memory', 'unit', 'units', 'decision', 'decisions', 'adr', 'adrs',
+  'supersede', 'superseded', 'contradiction', 'conflict', 'conflicts', 'citation', 'citations',
+  'acl', 'rbac', 'role', 'roles', 'permission', 'permissions', 'pii', 'redaction', 'secret',
+  'audit', 'cognee', 'ontology', 'graph', 'entity', 'entities', 'relation', 'relations',
+  'semantic', 'hybrid', 'search', 'retrieval', 'rag', 'bm25', 'tfidf', 'tf-idf', 'cosine',
+  'embedding', 'embeddings', 'vector', 'vectors', 'pgvector', 'fts',
+  // Auth, security & compliance
+  'jwt', 'jwts', 'token', 'tokens', 'stateless', 'session', 'sessions', 'cookie', 'cookies',
+  'httponly', 'samesite', 'refresh', 'passkey', 'passkeys', 'webauthn', 'fido2', 'oauth',
+  'oauth2', 'xss', 'csrf', 'hmac', 'constant-time', 'encryption', 'aes', 'sha256', 'soc2',
+  'penetration', 'security', 'authentication', 'authorization', 'auth', 'localstorage',
+  // Databases, caching, queues & reliability
+  'postgres', 'postgresql', 'sql', 'index', 'indexes', 'isolation', 'serializable', 'transaction',
+  'transactions', 'migration', 'migrations', 'advisory', 'lock', 'locks', 'redis', 'cache',
+  'caching', 'ttl', 'eviction', 'lru', 'connection', 'pool', 'pooling', 'semaphore',
+  'backpressure', 'timeout', 'timeouts', 'etimedout', 'socket', 'sockets', 'queue', 'queues',
+  'dead-letter', 'dlq', 'webhook', 'webhooks', 'relay', 'retry', 'retries', 'jitter',
+  'backoff', 'idempotency', 'sqs', 'fifo', 'billing', 'quota', 'ledger', 'settlement',
+  // APIs, architecture, performance & deployment
+  'api', 'apis', 'rest', 'graphql', 'endpoint', 'endpoints', 'http', 'https', 'proxy',
+  'latency', 'p99', 'throughput', 'rps', 'load', 'cutover', 'zero-downtime', 'deployment',
+  'deploy', 'docker', 'container', 'containers', 'render', 'vercel', 'neon', 'typescript',
+  'react', 'node', 'express', 'vite', 'microservice', 'microservices', 'architecture',
+  'sla', 'slas', 'incident', 'incidents', 'sev-1', 'postmortem', 'postmortems', 'runbook',
+  // GitHub, docs, meetings & team workflows
+  'github', 'git', 'commit', 'commits', 'branch', 'branches', 'merge', 'pull', 'pr', 'prs',
+  'issue', 'issues', 'repository', 'repo', 'repos', 'roadmap', 'milestone', 'milestones',
+  'deadline', 'deadlines', 'freeze', 'readiness', 'meeting', 'meetings', 'standup', 'standups',
+  'sync', 'syncs', 'transcript', 'transcripts', 'sprint', 'calendar', 'email', 'drive',
+  'onedrive', 'folder', 'ingestion', 'ingest', 'stt', 'whisper', 'transcription', 'project', 'projects',
+]);
+
+const GENERAL_SCOPED_REFUSAL_MARKER = 'I can only answer greetings';
+
+function isPureConversationalMessage(question: string): boolean {
+  const stripped = question
+    .trim()
+    .toLowerCase()
+    .replace(/[?!.,'":;()]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return GENERAL_CONVERSATIONAL_PATTERNS.some((re) => re.test(stripped));
+}
+
+function isOffTopicEntertainmentOrTrivia(lower: string): boolean {
+  return /\b(?:tell\s+me\s+a\s+joke|write\s+(?:a\s+)?(?:poem|story|song|lyrics|essay)|recipe\s+for|how\s+to\s+cook|capital\s+of|who\s+won|world\s+cup|weather\s+(?:in|on|today)|horoscope|movie\s+recommend|astrology)\b/i.test(
+    lower,
+  );
+}
+
+function isConceptualExplanationFraming(lower: string): boolean {
+  return (
+    /^(?:what\s+is|what\s+are|what\s+should|explain|define|how\s+does|how\s+do|how\s+should|how\s+to|compare|difference\s+between|tell\s+me\s+about|overview\s+of|why\s+do|why\s+use|when\s+to\s+use|when\s+should)\b/i.test(
+      lower,
+    ) || /\bvs\.?\b/i.test(lower)
+  );
 }
 
 export class EchoHiveEngine {
@@ -524,10 +592,223 @@ export class EchoHiveEngine {
     return notes;
   }
 
+  /**
+   * Checks whether a General LLM prompt falls within allowed scope:
+   * greetings/assistant-help OR conceptual questions related to project/meeting/GitHub/database topics.
+   * Uses only the caller's ACL-accessible projects/docs/units so restricted topics never leak.
+   */
+  public isGeneralPromptInScope(params: {
+    user: User;
+    question: string;
+    priorGeneralTurns?: Array<{ role: 'user' | 'assistant'; content: string }>;
+  }): boolean {
+    const clean = params.question.trim();
+    const lower = clean.toLowerCase();
+
+    if (isOffTopicEntertainmentOrTrivia(lower)) {
+      return false;
+    }
+
+    if (isPureConversationalMessage(clean)) {
+      return true;
+    }
+
+    const allowedTerms = new Set<string>(GENERAL_SCOPED_TOPIC_TERMS);
+    for (const proj of this.getAccessibleProjects(params.user)) {
+      for (const tok of tokenize(`${proj.name} ${proj.code} ${proj.description}`)) {
+        allowedTerms.add(tok);
+      }
+    }
+    for (const doc of this.documents) {
+      if (!canUserAccessResource(params.user, doc)) continue;
+      for (const tok of tokenize(doc.title)) {
+        allowedTerms.add(tok);
+      }
+    }
+    for (const unit of this.memoryUnits) {
+      if (!canUserAccessResource(params.user, unit)) continue;
+      for (const tok of tokenize(`${unit.topic} ${unit.title}`)) {
+        allowedTerms.add(tok);
+      }
+    }
+
+    const rawTokens = lower
+      .replace(/[^a-z0-9+#._-]/g, ' ')
+      .split(/\s+/)
+      .filter((t) => t.length >= 2);
+    const queryTokens = Array.from(new Set([...rawTokens, ...tokenize(clean)]));
+
+    for (const qt of queryTokens) {
+      if (allowedTerms.has(qt)) return true;
+      if (qt.length >= 5) {
+        const stem = qt.slice(0, 5);
+        for (const allowed of allowedTerms) {
+          if (allowed.startsWith(stem)) return true;
+        }
+      }
+    }
+
+    const lastGeneralAssistant = (params.priorGeneralTurns || [])
+      .slice()
+      .reverse()
+      .find((m) => m.role === 'assistant');
+
+    if (
+      lastGeneralAssistant &&
+      !lastGeneralAssistant.content.includes(GENERAL_SCOPED_REFUSAL_MARKER)
+    ) {
+      const isShortFollowUp =
+        clean.split(/\s+/).length <= 8 ||
+        /\b(?:it|that|this|they|them|example|pros|cons|more|details|why|how)\b/i.test(lower);
+      if (isShortFollowUp) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  /**
+   * Routes incoming chat messages between the isolated General LLM path and the
+   * frozen, ACL-enforced Org Memory retrieval pipeline.
+   */
+  public resolveChatRoute(params: {
+    user: User;
+    question: string;
+    session?: ChatSession;
+    requestedMode?: ChatMode;
+  }): 'org_memory' | 'general_llm' {
+    if (params.requestedMode === 'org_memory') return 'org_memory';
+    if (params.requestedMode === 'general_llm') return 'general_llm';
+
+    const clean = params.question.trim();
+    const lower = clean.toLowerCase();
+
+    // 1. Pure conversational greetings, gratitude, farewells, and assistant help
+    if (isPureConversationalMessage(clean)) {
+      return 'general_llm';
+    }
+
+    // 2. Strict organizational, project, artifact, and internal-fact markers -> Org Memory
+    const projectTerms = new Set<string>(['meridian', 'nordicledger', 'atlas', 'beacon', 'chimera']);
+    for (const proj of this.projects) {
+      projectTerms.add(proj.id.toLowerCase());
+      projectTerms.add(proj.code.toLowerCase());
+      projectTerms.add(proj.name.toLowerCase());
+      const strippedProj = proj.name.toLowerCase().replace(/^project\s+/, '').trim();
+      if (strippedProj.length >= 3) projectTerms.add(strippedProj);
+    }
+
+    for (const term of projectTerms) {
+      const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      if (new RegExp(`\\b${escaped}\\b`, 'i').test(lower)) {
+        return 'org_memory';
+      }
+    }
+
+    if (
+      /\b(?:adr[-\s]?[a-z]*\d+[a-z0-9-]*|pm-\d{4}-\d+|chm-crit-\d+|pr\s*#\d+|issue\s*#\d+|commit\s+[0-9a-f]{6,}|doc-[a-z]*\d+[a-z0-9-]*|mu-\d+|conf-\d+|echo-\d+)\b/i.test(
+        clean,
+      )
+    ) {
+      return 'org_memory';
+    }
+
+    if (
+      /\b(?:our|my team|our team|the company|this company|company'?s|our org|organization|internal|workplace|office|third-floor|second-floor|first-floor|espresso machine|warranty|serial number|discount code|airline flights|wifi password|salary|payroll|vacation policy|hr policy|reimbursement)\b/i.test(
+        lower,
+      ) ||
+      /\b(?:did we|have we|had we|are we|were we|will we|should we|do we use|do we have|we decided|we agreed|we reversed|we chose|we migrated|we deployed|we fixed|we adopted)\b/i.test(
+        lower,
+      )
+    ) {
+      return 'org_memory';
+    }
+
+    if (
+      /\b(?:penetration audit|acquisition|escrow|holdback|cutover|code freeze|load test|2500 rps|production logs|open conflict|policy conflict|readiness review|webhook relay|webhook worker|stalling|source document|who owns|owner of|memory unit|echoes|sev-1|uploaded|transcript)\b/i.test(
+        lower,
+      )
+    ) {
+      return 'org_memory';
+    }
+
+    // 3. Multi-turn continuity when continuing an Org Memory session
+    const lastAssistant = params.session?.messages
+      .slice()
+      .reverse()
+      .find((m) => m.role === 'assistant');
+
+    if (lastAssistant && lastAssistant.chatModeUsed !== 'general_llm') {
+      const looksLikeGeneralSwitch =
+        (isConceptualExplanationFraming(lower) || isOffTopicEntertainmentOrTrivia(lower)) &&
+        !/\b(?:it|that|this|they|them|those|their)\b/i.test(lower);
+
+      const isFollowUp =
+        /\b(?:it|its|that|this|they|them|those|their|what about|tell me more|elaborate|more details|which one|who|when|why)\b/i.test(
+          lower,
+        ) || clean.split(/\s+/).length <= 8;
+
+      if (isFollowUp && !looksLikeGeneralSwitch) {
+        return 'org_memory';
+      }
+    }
+
+    // 4. User-uploaded accessible document title match (e.g. uploaded checklists/guides)
+    const qTokens = new Set(tokenize(clean));
+    if (qTokens.size > 0) {
+      const accessibleDocs = this.documents.filter((d) => canUserAccessResource(params.user, d));
+      const isUploadedSource = (src: SourceDocument['source']) =>
+        src === 'manual_upload' ||
+        src === 'paste_transcript' ||
+        src === 'local_folder' ||
+        src === 'audio_transcript';
+
+      for (const doc of accessibleDocs) {
+        if (!isUploadedSource(doc.source)) continue;
+        const titleTokens = Array.from(new Set(tokenize(doc.title)));
+        if (titleTokens.length === 0) continue;
+        const overlap = titleTokens.filter((t) => qTokens.has(t)).length;
+        if (overlap >= 2 || (titleTokens.length === 1 && overlap === 1)) {
+          return 'org_memory';
+        }
+      }
+    }
+
+    // 5. Conceptual explanations about DB/tech topics route to scoped General LLM
+    if (isConceptualExplanationFraming(lower)) {
+      return 'general_llm';
+    }
+
+    // 6. Remaining non-conceptual org-artifact keywords & seeded document title matches -> Org Memory
+    if (
+      /\b(?:postmortem|decision|decided|revers(?:e|ed|al)|supersed(?:e|ed|es)|contradict|milestone|deadline|runbook|roadmap)\b/i.test(
+        lower,
+      )
+    ) {
+      return 'org_memory';
+    }
+
+    if (qTokens.size > 0) {
+      const accessibleDocs = this.documents.filter((d) => canUserAccessResource(params.user, d));
+      for (const doc of accessibleDocs) {
+        const titleTokens = Array.from(new Set(tokenize(doc.title)));
+        if (titleTokens.length === 0) continue;
+        const overlap = titleTokens.filter((t) => qTokens.has(t)).length;
+        if (overlap >= 2) {
+          return 'org_memory';
+        }
+      }
+    }
+
+    return 'general_llm';
+  }
+
   public async answerChatQuery(params: {
     user: User;
     sessionId?: string;
     question: string;
+    mode?: ChatMode;
   }): Promise<{ session: ChatSession; assistantMessage: ChatMessage }> {
     const cleanQuestion = params.question.trim();
     if (!cleanQuestion) {
@@ -550,10 +831,88 @@ export class EchoHiveEngine {
       this.chatSessions.unshift(session);
     }
 
-    const recentQuestions = session.messages
-      .filter((m) => m.role === 'user')
-      .map((m) => m.content)
-      .slice(-3);
+    const effectiveMode = this.resolveChatRoute({
+      user: params.user,
+      question: cleanQuestion,
+      session,
+      requestedMode: params.mode ?? 'auto',
+    });
+
+    if (effectiveMode === 'general_llm') {
+      // Strictly isolated from DB documents/memoryUnits/conflicts; only pass prior general turns
+      const priorGeneralTurns: Array<{ role: 'user' | 'assistant'; content: string }> = [];
+      for (let i = 0; i < session.messages.length - 1; i++) {
+        const cur = session.messages[i];
+        const next = session.messages[i + 1];
+        if (cur.role === 'user' && next.role === 'assistant' && next.chatModeUsed === 'general_llm') {
+          priorGeneralTurns.push(
+            { role: 'user', content: cur.content },
+            { role: 'assistant', content: next.content },
+          );
+        }
+      }
+
+      const inScope = this.isGeneralPromptInScope({
+        user: params.user,
+        question: cleanQuestion,
+        priorGeneralTurns,
+      });
+
+      const answerContent = inScope
+        ? (
+            await llmClient.answerGeneralMessage({
+              message: cleanQuestion,
+              recentMessages: priorGeneralTurns,
+              userName: params.user.name,
+            })
+          ).answer
+        : `${GENERAL_SCOPED_REFUSAL_MARKER}, Echo Hive guidance, and conceptual questions related to topics in your database (projects, engineering architecture, databases, caching, authentication, meetings, and GitHub workflows). Switch to **Org Memory** to search indexed records.`;
+
+      const now = new Date().toISOString();
+      const userMessage: ChatMessage = {
+        id: `msg-${crypto.randomUUID().slice(0, 8)}`,
+        role: 'user',
+        content: cleanQuestion,
+        citations: [],
+        timestamp: now,
+      };
+
+      const assistantMessage: ChatMessage = {
+        id: `msg-${crypto.randomUUID().slice(0, 8)}`,
+        role: 'assistant',
+        content: answerContent,
+        citations: [],
+        verificationStatus: 'general_llm',
+        chatModeUsed: 'general_llm',
+        timestamp: now,
+      };
+
+      session.messages.push(userMessage, assistantMessage);
+      session.updatedAt = now;
+      this.persistAsync(dbStore.upsertChatSession(session), 'chat_session');
+
+      this.recordAudit({
+        userId: params.user.id,
+        userEmail: params.user.email,
+        userRole: params.user.role,
+        action: 'chat_query',
+        queryOrTarget: `${inScope ? '[general_llm]' : '[general_llm:out_of_scope]'} ${cleanQuestion}`,
+        returnedSourceIds: [],
+        deniedCount: 0,
+      });
+
+      return { session, assistantMessage };
+    }
+
+    const recentOrgQuestions: string[] = [];
+    for (let i = 0; i < session.messages.length - 1; i++) {
+      const cur = session.messages[i];
+      const next = session.messages[i + 1];
+      if (cur.role === 'user' && next.role === 'assistant' && next.chatModeUsed !== 'general_llm') {
+        recentOrgQuestions.push(cur.content);
+      }
+    }
+    const recentQuestions = recentOrgQuestions.slice(-3);
 
     const permittedProjectNames = this.getAccessibleProjects(params.user).map((p) => p.name);
     const formulated = await llmClient.formulateDatabaseSearchQuery({
@@ -684,6 +1043,7 @@ export class EchoHiveEngine {
       rewrittenQuery: rewrittenQuery !== cleanQuestion ? rewrittenQuery : undefined,
       citations: synthesized.citations,
       verificationStatus: synthesized.verificationStatus,
+      chatModeUsed: 'org_memory',
       timestamp: now,
     };
 

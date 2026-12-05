@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
-import { CheckCircle2, Send, ShieldAlert } from 'lucide-react';
-import type { ChatMessage, ChatSession, PublicUser } from '../shared/types';
+import React, { useEffect, useRef, useState } from 'react';
+import { CheckCircle2, Database, Loader2, Send, ShieldAlert, Sparkles } from 'lucide-react';
+import type { ChatMessage, ChatMode, ChatSession, PublicUser } from '../shared/types';
 import { apiFetch } from '../lib/api';
 
 interface ChatViewProps {
@@ -17,6 +17,33 @@ const SAMPLE_QUESTIONS = [
   'What is the office espresso machine warranty number?',
 ];
 
+const GENERAL_SAMPLE_PROMPTS = [
+  'Hi! What can you help me with?',
+  'Explain how dead-letter queues and Redis connection pooling work',
+];
+
+const CHAT_MODE_OPTIONS: Array<{
+  id: ChatMode;
+  label: string;
+  description: string;
+}> = [
+  {
+    id: 'auto',
+    label: 'Auto',
+    description: 'Greetings & project/DB-related concepts use General LLM; project facts & docs use frozen Org Memory.',
+  },
+  {
+    id: 'org_memory',
+    label: 'Org Memory',
+    description: 'Strictly searches authorized organizational memory with ACL checks and citations.',
+  },
+  {
+    id: 'general_llm',
+    label: 'General LLM',
+    description: 'Scoped to greetings and concepts related to projects, meetings, GitHub, and database topics (no DB access).',
+  },
+];
+
 export function ChatView({
   user,
   sessions,
@@ -24,18 +51,75 @@ export function ChatView({
   onSessionUpdated,
 }: ChatViewProps) {
   const [question, setQuestion] = useState('');
+  const [chatMode, setChatMode] = useState<ChatMode>('auto');
+  const [pendingQuestion, setPendingQuestion] = useState<{ text: string; mode: ChatMode } | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const activeSession = sessions.find((s) => s.id === activeSessionId) || null;
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const lastUserMsgRef = useRef<HTMLDivElement>(null);
+  const prevSessionIdRef = useRef<string | null>(activeSessionId);
+  const justSubmittedRef = useRef(false);
 
-  async function askQuestion(qText: string) {
+  const activeSession = sessions.find((s) => s.id === activeSessionId) || null;
+  const activeModeMeta = CHAT_MODE_OPTIONS.find((m) => m.id === chatMode) || CHAT_MODE_OPTIONS[0];
+  const messageCount = activeSession?.messages.length ?? 0;
+
+  let lastUserIdx = -1;
+  if (activeSession) {
+    for (let i = activeSession.messages.length - 1; i >= 0; i--) {
+      if (activeSession.messages[i].role === 'user') {
+        lastUserIdx = i;
+        break;
+      }
+    }
+  }
+
+  useEffect(() => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+
+    const sessionChanged = prevSessionIdRef.current !== activeSessionId;
+    prevSessionIdRef.current = activeSessionId;
+
+    const frame = window.requestAnimationFrame(() => {
+      if (pendingQuestion) {
+        el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+        return;
+      }
+
+      if (sessionChanged && !justSubmittedRef.current) {
+        el.scrollTop = el.scrollHeight;
+        return;
+      }
+
+      justSubmittedRef.current = false;
+      const lastUserEl = lastUserMsgRef.current;
+      if (lastUserEl && el.scrollHeight - lastUserEl.offsetTop > el.clientHeight) {
+        el.scrollTo({ top: Math.max(0, lastUserEl.offsetTop - 16), behavior: 'smooth' });
+      } else {
+        el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+      }
+    });
+
+    return () => window.cancelAnimationFrame(frame);
+  }, [activeSessionId, messageCount, pendingQuestion]);
+
+  async function askQuestion(qText: string, overrideMode?: ChatMode) {
+    if (loading) return;
     const trimmed = qText.trim();
     if (!trimmed) {
-      setError('Please enter a question to query organizational memory.');
+      setError('Please enter a message or question.');
       return;
     }
+    const modeToSend = overrideMode ?? chatMode;
+    const isDirectInput = overrideMode === undefined;
     setError(null);
+    if (isDirectInput) {
+      setQuestion('');
+    }
+    justSubmittedRef.current = true;
+    setPendingQuestion({ text: trimmed, mode: modeToSend });
     setLoading(true);
     try {
       const res = await apiFetch<{ session: ChatSession; assistantMessage: ChatMessage }>(
@@ -45,64 +129,121 @@ export function ChatView({
           body: JSON.stringify({
             question: trimmed,
             sessionId: activeSessionId || undefined,
+            mode: modeToSend,
           }),
         },
       );
+      setPendingQuestion(null);
       onSessionUpdated(res.session);
-      setQuestion('');
     } catch (err) {
+      justSubmittedRef.current = false;
+      setPendingQuestion(null);
+      if (isDirectInput) {
+        setQuestion(trimmed);
+      }
       setError(err instanceof Error ? err.message : 'Query failed.');
     } finally {
       setLoading(false);
     }
   }
 
+  const showConversation = (activeSession && activeSession.messages.length > 0) || Boolean(pendingQuestion);
+
   return (
     <div className="h-[calc(100vh-8.5rem)] min-h-[580px] flex flex-col">
       {/* Full-width grounded chat stream */}
       <section className="flex-1 bg-white border border-slate-200 rounded-xl flex flex-col overflow-hidden">
-        <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-3">
+        <div className="px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
             <h1 className="font-display text-sm font-semibold text-slate-900 truncate">
-              {activeSession ? activeSession.title : 'Grounded Memory Chat'}
+              {activeSession ? activeSession.title : 'Echo Hive Chat'}
             </h1>
             <p className="text-xs text-slate-500 mt-0.5 truncate">
               Scoped to {user.role} · {user.projectIds.join(', ')} + org-public
             </p>
           </div>
-          {activeSession && (
-            <span className="font-mono text-[11px] text-slate-500 tabular-nums shrink-0">
-              {activeSession.messages.length} msg{activeSession.messages.length === 1 ? '' : 's'}
-            </span>
-          )}
+          <div className="flex items-center gap-3 shrink-0">
+            <div
+              role="group"
+              aria-label="Chat mode"
+              className="inline-flex items-center p-0.5 bg-slate-100 border border-slate-200 rounded-lg"
+            >
+              {CHAT_MODE_OPTIONS.map((opt) => {
+                const selected = chatMode === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    aria-pressed={selected}
+                    title={opt.description}
+                    onClick={() => setChatMode(opt.id)}
+                    className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap inline-flex items-center gap-1 ${
+                      selected
+                        ? 'bg-white text-slate-900 shadow-xs border border-slate-200/80'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {opt.id === 'general_llm' && <Sparkles className="w-3 h-3 text-blue-600" />}
+                    {opt.id === 'org_memory' && <Database className="w-3 h-3 text-emerald-700" />}
+                    <span>{opt.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+            {activeSession && (
+              <span className="font-mono text-[11px] text-slate-500 tabular-nums shrink-0">
+                {activeSession.messages.length} msg{activeSession.messages.length === 1 ? '' : 's'}
+              </span>
+            )}
+          </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-6 py-5 space-y-5">
-          {!activeSession || activeSession.messages.length === 0 ? (
-            <div className="max-w-2xl mx-auto space-y-4 py-8">
-              <p className="text-sm text-slate-600 leading-relaxed">
-                Ask about past engineering decisions, recurring incidents, deadlines, or policies. Every claim is verified against sources you are authorized to read.
-              </p>
+        <div ref={scrollContainerRef} className="relative flex-1 overflow-y-auto px-6 py-5 space-y-5">
+          {!showConversation ? (
+            <div className="max-w-2xl mx-auto space-y-5 py-6">
+              <div className="space-y-1.5">
+                <p className="text-sm text-slate-600 leading-relaxed">
+                  Ask about past engineering decisions, recurring incidents, deadlines, or ask greetings and conceptual questions related to project, meeting, GitHub, and database topics. Database answers remain strictly ACL-verified.
+                </p>
+                <p className="text-xs text-slate-500">{activeModeMeta.description}</p>
+              </div>
               <div className="space-y-2">
-                <p className="text-xs font-medium text-slate-500">Try a verification prompt</p>
+                <p className="text-xs font-medium text-slate-500">Org Memory verification prompts</p>
                 {SAMPLE_QUESTIONS.map((sample) => (
                   <button
                     key={sample}
                     type="button"
                     disabled={loading}
-                    onClick={() => askQuestion(sample)}
+                    onClick={() => askQuestion(sample, chatMode === 'general_llm' ? 'org_memory' : chatMode)}
                     className="w-full text-left px-4 py-3 text-xs text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg transition-colors"
                   >
                     {sample}
                   </button>
                 ))}
               </div>
+              <div className="space-y-2">
+                <p className="text-xs font-medium text-slate-500">General LLM prompts</p>
+                <div className="grid sm:grid-cols-2 gap-2">
+                  {GENERAL_SAMPLE_PROMPTS.map((sample) => (
+                    <button
+                      key={sample}
+                      type="button"
+                      disabled={loading}
+                      onClick={() => askQuestion(sample, chatMode === 'org_memory' ? 'general_llm' : chatMode)}
+                      className="text-left px-4 py-3 text-xs text-slate-700 bg-blue-50/50 hover:bg-blue-50 border border-blue-200/80 rounded-lg transition-colors"
+                    >
+                      {sample}
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
           ) : (
             <div className="max-w-3xl mx-auto space-y-5">
-              {activeSession.messages.map((msg) => (
+              {activeSession?.messages.map((msg, idx) => (
                 <div
                   key={msg.id}
+                  ref={idx === lastUserIdx && !pendingQuestion ? lastUserMsgRef : undefined}
                   className={msg.role === 'user' ? 'flex justify-end' : 'flex justify-start'}
                 >
                   <div
@@ -131,10 +272,26 @@ export function ChatView({
                     {msg.role === 'assistant' && (
                       <div className="mt-3 pt-2.5 border-t border-slate-200 flex items-center justify-between gap-3 text-xs">
                         <span className="flex items-center gap-1.5 text-slate-600">
-                          {msg.verificationStatus === 'verified' ? (
+                          {msg.verificationStatus === 'general_llm' ? (
+                            <>
+                              <Sparkles className="w-3.5 h-3.5 text-blue-700" />
+                              <span className="text-blue-800 font-medium">
+                                General LLM · Not retrieved from org database
+                              </span>
+                            </>
+                          ) : msg.verificationStatus === 'verified' ? (
                             <>
                               <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" />
-                              <span className="text-emerald-800 font-medium">Verified against authorized memory</span>
+                              <span className="text-emerald-800 font-medium">
+                                Verified against authorized memory
+                              </span>
+                            </>
+                          ) : msg.verificationStatus === 'partial' ? (
+                            <>
+                              <CheckCircle2 className="w-3.5 h-3.5 text-amber-600" />
+                              <span className="text-amber-800 font-medium">
+                                Partially verified against authorized memory
+                              </span>
                             </>
                           ) : (
                             <>
@@ -148,6 +305,25 @@ export function ChatView({
                   </div>
                 </div>
               ))}
+              {pendingQuestion && (
+                <>
+                  <div ref={lastUserMsgRef} className="flex justify-end">
+                    <div className="max-w-[85%] rounded-xl px-4 py-3 text-sm leading-relaxed bg-slate-900 text-white">
+                      <div className="whitespace-pre-wrap">{pendingQuestion.text}</div>
+                    </div>
+                  </div>
+                  <div className="flex justify-start">
+                    <div className="max-w-[85%] rounded-xl px-4 py-3 text-sm leading-relaxed bg-slate-50 border border-slate-200 text-slate-600 inline-flex items-center gap-2">
+                      <Loader2 className="w-4 h-4 animate-spin text-blue-700 shrink-0" />
+                      <span>
+                        {pendingQuestion.mode === 'org_memory'
+                          ? 'Searching authorized org memory...'
+                          : 'Thinking...'}
+                      </span>
+                    </div>
+                  </div>
+                </>
+              )}
             </div>
           )}
         </div>
@@ -166,14 +342,20 @@ export function ChatView({
           )}
           <div className="max-w-3xl mx-auto flex items-center gap-2">
             <label htmlFor="chat-question-input" className="sr-only">
-              Ask organizational memory
+              Ask organizational memory or general assistant
             </label>
             <input
               id="chat-question-input"
               type="text"
               value={question}
               onChange={(e) => setQuestion(e.target.value)}
-              placeholder="Ask a question or follow up on previous context..."
+              placeholder={
+                chatMode === 'general_llm'
+                  ? 'Send a general message or question to the LLM...'
+                  : chatMode === 'org_memory'
+                    ? 'Ask a question strictly against authorized org memory...'
+                    : 'Ask about org memory or send a general message...'
+              }
               className="flex-1 px-3.5 py-2.5 text-sm border border-slate-300 rounded-lg text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600"
             />
             <button
@@ -183,7 +365,13 @@ export function ChatView({
               className="px-4 py-2.5 text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 disabled:opacity-50 rounded-lg inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
             >
               <Send className="w-4 h-4" />
-              {loading ? 'Searching...' : 'Ask'}
+              {loading
+                ? chatMode === 'org_memory'
+                  ? 'Searching...'
+                  : 'Thinking...'
+                : chatMode === 'general_llm'
+                  ? 'Send'
+                  : 'Ask'}
             </button>
           </div>
         </form>

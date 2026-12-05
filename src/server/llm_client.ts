@@ -24,7 +24,7 @@ export type ActiveLlmProvider = 'gemini_live' | 'adaption_live' | 'deterministic
 
 export interface TokenUsageRecord {
   timestamp: string;
-  task: 'extract' | 'evolution' | 'judge_echo' | 'rewrite' | 'formulate' | 'answer' | 'embed' | 'verify';
+  task: 'extract' | 'evolution' | 'judge_echo' | 'rewrite' | 'formulate' | 'answer' | 'general' | 'embed' | 'verify';
   model: string;
   promptTokens: number;
   completionTokens: number;
@@ -396,6 +396,7 @@ export class LlmClient {
     systemPrompt: string;
     userPrompt: string;
     jsonMode?: boolean;
+    disableCache?: boolean;
   }): Promise<string | null> {
     const cfg = loadConfig();
     if (!cfg.geminiApiKey) return null;
@@ -412,7 +413,7 @@ export class LlmClient {
       }),
     );
 
-    const cached = this.cache.get(cacheKey);
+    const cached = params.disableCache ? undefined : this.cache.get(cacheKey);
     if (cached) {
       this.usageLog.push({
         timestamp: new Date().toISOString(),
@@ -450,7 +451,9 @@ export class LlmClient {
             throw new Error('Empty response text from Gemini');
           }
 
-          this.cache.set(cacheKey, text);
+          if (!params.disableCache) {
+            this.cache.set(cacheKey, text);
+          }
           this.usageLog.push({
             timestamp: new Date().toISOString(),
             task: params.task,
@@ -492,6 +495,7 @@ export class LlmClient {
     userPrompt: string;
     jsonMode?: boolean;
     lowReasoning?: boolean;
+    disableCache?: boolean;
   }): Promise<string | null> {
     const cfg = loadConfig();
 
@@ -503,6 +507,7 @@ export class LlmClient {
         systemPrompt: params.systemPrompt,
         userPrompt: params.userPrompt,
         jsonMode: params.jsonMode,
+        disableCache: params.disableCache,
       });
       if (geminiResult) return geminiResult;
     }
@@ -523,7 +528,7 @@ export class LlmClient {
       }),
     );
 
-    const cached = this.cache.get(cacheKey);
+    const cached = params.disableCache ? undefined : this.cache.get(cacheKey);
     if (cached) {
       this.usageLog.push({
         timestamp: new Date().toISOString(),
@@ -540,7 +545,7 @@ export class LlmClient {
     const url = `${cfg.baseUrl}/chat/completions`;
     const body: Record<string, unknown> = {
       model: params.adaptionModel,
-      temperature: params.task === 'answer' ? 0.1 : 0,
+      temperature: params.task === 'general' ? 0.5 : params.task === 'answer' ? 0.1 : 0,
       messages: [
         { role: 'system', content: params.systemPrompt },
         { role: 'user', content: params.userPrompt },
@@ -590,7 +595,9 @@ export class LlmClient {
           throw new Error('Empty completion from LLM provider');
         }
 
-        this.cache.set(cacheKey, content);
+        if (!params.disableCache) {
+          this.cache.set(cacheKey, content);
+        }
         this.usageLog.push({
           timestamp: new Date().toISOString(),
           task: params.task,
@@ -1319,6 +1326,90 @@ export class LlmClient {
           : verifiedCount > 0
             ? 'partial'
             : 'not_enough_evidence',
+    };
+  }
+
+  /**
+   * Answers scoped general messages (greetings, assistant guidance, and conceptual questions
+   * related to project, meeting, GitHub, and database domains) strictly isolated from DB records.
+   */
+  public async answerGeneralMessage(params: {
+    message: string;
+    recentMessages?: Array<{ role: 'user' | 'assistant'; content: string }>;
+    userName?: string;
+  }): Promise<{ answer: string; provider: ActiveLlmProvider }> {
+    const cfg = loadConfig();
+    const historyBlock = (params.recentMessages || [])
+      .slice(-6)
+      .map((m) => `${m.role === 'user' ? 'User' : 'Assistant'}: ${m.content.slice(0, 600)}`)
+      .join('\n');
+
+    const userPrompt = historyBlock
+      ? `Recent conversation:\n${historyBlock}\n\nUser: ${params.message}`
+      : params.message;
+
+    const liveReply = await this.callChatCompletion({
+      task: 'general',
+      geminiModel: cfg.geminiModelAnswer,
+      adaptionModel: cfg.modelAnswer,
+      disableCache: true,
+      systemPrompt:
+        'You are Echo Hive\'s scoped assistant. You may ONLY answer: (1) greetings, acknowledgements, and questions about how Echo Hive works, and (2) conceptual questions about topics related to software projects, architecture decisions (ADRs), databases/pgvector, Redis/caching/queues, auth/security/SOC2, APIs, engineering meetings/postmortems, and GitHub workflows. Politely refuse unrelated trivia, recipes, entertainment, or off-topic requests. IMPORTANT: You are running in General LLM mode with NO access to Meridian Labs\' internal databases, private documents, or project records. Never fabricate or speculate about internal company decisions, budgets, secrets, or proprietary records—if asked for internal company facts, advise the user to switch to Org Memory mode.',
+      userPrompt,
+    });
+
+    if (liveReply) {
+      return { answer: liveReply, provider: this.getActiveProvider() };
+    }
+
+    this.usageLog.push({
+      timestamp: new Date().toISOString(),
+      task: 'general',
+      model: 'deterministic-general-fallback',
+      promptTokens: 0,
+      completionTokens: 0,
+      cached: false,
+      provider: 'deterministic_fallback',
+    });
+
+    const trimmed = params.message.trim().toLowerCase();
+    const firstName = params.userName ? ` ${params.userName.split(/\s+/)[0]}` : '';
+
+    if (/^(hi+|hello+|hey+|heya|yo|sup|howdy|greetings|good\s+(morning|afternoon|evening|night))\b/i.test(trimmed)) {
+      return {
+        answer: `Hello${firstName}! How can I help you today? I can answer greetings, explain general concepts related to your projects, meetings, GitHub, and database topics, or search Org Memory for verified project records.`,
+        provider: 'deterministic_fallback',
+      };
+    }
+
+    if (/^(how\s+are\s+you|how\s+r\s+u|how'?s\s+it\s+going|what'?s\s+up|whats\s+up|how\s+do\s+you\s+do)\b/i.test(trimmed)) {
+      return {
+        answer: `Doing well${firstName}, thanks for asking! Ask me a conceptual question about your project, meeting, GitHub, or database topics, or query Org Memory for verified records.`,
+        provider: 'deterministic_fallback',
+      };
+    }
+
+    if (/^(thanks|thank\s+you|thx|ty|cheers|bye|goodbye|see\s+you|cya|ok|okay|cool|awesome|great|nice|got\s+it|sounds\s+good)\b/i.test(trimmed)) {
+      return {
+        answer: 'You\'re welcome! Let me know whenever you want to chat about project concepts or search Org Memory.',
+        provider: 'deterministic_fallback',
+      };
+    }
+
+    if (/^(who\s+are\s+you|what\s+are\s+you|what\s+can\s+you\s+do|how\s+do\s+you\s+work|help(\s+me)?)\b/i.test(trimmed)) {
+      return {
+        answer:
+          'I\'m Echo Hive. In **Auto** mode, I handle greetings and general conceptual questions related to your projects, meetings, GitHub, and database topics using **General LLM**, while routing organizational, project, and factual queries through **Org Memory** (ACL-filtered document retrieval with verified citations and conflict checks).',
+        provider: 'deterministic_fallback',
+      };
+    }
+
+    const configured = this.isLiveConfigured();
+    return {
+      answer: configured
+        ? 'The live LLM provider is currently unreachable for this message. Your Org Memory retrieval pipeline remains unaffected—switch to Org Memory mode to query indexed documents, or check your network/API configuration.'
+        : 'No live LLM API key is configured for conceptual General LLM responses (set GEMINI_API_KEY or LLM_API_KEY in .env). Your Org Memory retrieval pipeline works independently—switch to Org Memory mode to search indexed documents.',
+      provider: 'deterministic_fallback',
     };
   }
 }

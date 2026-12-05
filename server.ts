@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import multer from 'multer';
 import { createServer as createViteServer } from 'vite';
-import type { AclLevel, ConnectorId, Role, User } from './src/shared/types';
+import type { AclLevel, ChatMode, ConnectorId, Role, User } from './src/shared/types';
 import { cogneeClient } from './src/server/cognee_client';
 import { parseUploadedFile } from './src/server/connectors';
 import { engine } from './src/server/engine';
@@ -213,15 +213,22 @@ app.get('/api/chat/sessions', requireAuth, (req, res) => {
 
 app.post('/api/chat/query', requireAuth, async (req, res) => {
   try {
-    const { question, sessionId } = req.body as { question?: string; sessionId?: string };
+    const { question, sessionId, mode } = req.body as {
+      question?: string;
+      sessionId?: string;
+      mode?: ChatMode;
+    };
     if (!question || !question.trim()) {
       res.status(400).json({ error: 'Please enter a question.' });
       return;
     }
+    const validMode: ChatMode =
+      mode === 'org_memory' || mode === 'general_llm' || mode === 'auto' ? mode : 'auto';
     const result = await engine.answerChatQuery({
       user: req.authUser!,
       sessionId,
       question,
+      mode: validMode,
     });
     res.json(result);
   } catch (err) {

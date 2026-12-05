@@ -593,3 +593,219 @@ test('Chat Memory Notes & Database Status: OPEN CONFLICT grounding with strict R
   assert.ok(dbStatus.counts.documents >= 10);
 });
 
+test('Chat Routing: General LLM handles general messages while frozen Org Memory retrieval & RBAC remain unaffected', async () => {
+  const eng = new EchoHiveEngine();
+  const viewer = eng.getUserByEmail('priya.viewer@meridian-labs.io')!;
+  const manager = eng.getUserByEmail('elena.manager@meridian-labs.io')!;
+
+  // 1. Auto mode routes greetings, assistant help, and general tech/coding questions to general_llm
+  const greetRes = await eng.answerChatQuery({ user: viewer, question: 'Hi!' });
+  assert.equal(greetRes.assistantMessage.chatModeUsed, 'general_llm');
+  assert.equal(greetRes.assistantMessage.verificationStatus, 'general_llm');
+  assert.equal(greetRes.assistantMessage.citations.length, 0);
+  assert.match(greetRes.assistantMessage.content, /Echo Hive|help/i);
+
+  const helpRes = await eng.answerChatQuery({
+    user: viewer,
+    sessionId: greetRes.session.id,
+    question: 'What can you do?',
+  });
+  assert.equal(helpRes.assistantMessage.chatModeUsed, 'general_llm');
+  assert.equal(helpRes.assistantMessage.verificationStatus, 'general_llm');
+
+  const techRes = await eng.answerChatQuery({
+    user: viewer,
+    question: 'Explain the difference between REST APIs and GraphQL',
+  });
+  assert.equal(techRes.assistantMessage.chatModeUsed, 'general_llm');
+  assert.equal(techRes.assistantMessage.verificationStatus, 'general_llm');
+  assert.equal(techRes.assistantMessage.citations.length, 0);
+
+  // Scoped concepts related to DB/project/meetings/GitHub route to general_llm and are in-scope
+  for (const inScopeConcept of [
+    'What is a dead-letter queue?',
+    'Explain Redis connection pool exhaustion',
+    'What is the difference between stateless JWTs and rotating HttpOnly cookies?',
+    'How do GitHub pull requests and commit history link to ADRs?',
+    'What should go into an engineering postmortem or sprint meeting notes?',
+  ]) {
+    assert.equal(eng.resolveChatRoute({ user: viewer, question: inScopeConcept }), 'general_llm');
+    assert.equal(eng.isGeneralPromptInScope({ user: viewer, question: inScopeConcept }), true);
+  }
+
+  // Off-topic general trivia / entertainment is refused even in general_llm mode
+  const offTopicRes = await eng.answerChatQuery({
+    user: viewer,
+    question: 'What is the capital of France?',
+  });
+  assert.equal(offTopicRes.assistantMessage.chatModeUsed, 'general_llm');
+  assert.match(offTopicRes.assistantMessage.content, /I can only answer greetings/i);
+
+  const jokeAboutTech = await eng.answerChatQuery({
+    user: viewer,
+    question: 'Tell me a joke about Redis',
+    mode: 'general_llm',
+  });
+  assert.equal(jokeAboutTech.assistantMessage.chatModeUsed, 'general_llm');
+  assert.match(jokeAboutTech.assistantMessage.content, /I can only answer greetings/i);
+
+  // 2. Auto mode routes org, project, and internal-fact questions to frozen Org Memory pipeline
+  assert.equal(
+    eng.resolveChatRoute({
+      user: viewer,
+      question: 'What is the Project Chimera NordicLedger acquisition budget?',
+    }),
+    'org_memory',
+  );
+  assert.equal(
+    eng.resolveChatRoute({
+      user: manager,
+      question: 'What is the office espresso machine warranty number?',
+    }),
+    'org_memory',
+  );
+  assert.equal(
+    eng.resolveChatRoute({
+      user: manager,
+      question: 'What discount code does Meridian Labs use for Zurich airline flights?',
+    }),
+    'org_memory',
+  );
+
+  // Viewer still gets strict ACL refusal on restricted Chimera query even in auto mode
+  const viewerRestricted = await eng.answerChatQuery({
+    user: viewer,
+    question: 'What is the Project Chimera NordicLedger acquisition budget?',
+  });
+  assert.equal(viewerRestricted.assistantMessage.chatModeUsed, 'org_memory');
+  assert.equal(viewerRestricted.assistantMessage.verificationStatus, 'not_enough_evidence');
+  assert.equal(viewerRestricted.assistantMessage.citations.length, 0);
+  assert.match(viewerRestricted.assistantMessage.content, /not enough evidence/i);
+
+  // Manager gets grounded cited answer in auto mode (retrieval DB unaffected)
+  const managerAtlas = await eng.answerChatQuery({
+    user: manager,
+    question: 'Why did Project Atlas reverse ADR-007 in ADR-019?',
+  });
+  assert.equal(managerAtlas.assistantMessage.chatModeUsed, 'org_memory');
+  assert.ok(managerAtlas.assistantMessage.citations.some((c) => c.docId === 'doc-04'));
+  assert.match(managerAtlas.assistantMessage.content, /HttpOnly|XSS/i);
+
+  // Follow-up in same session stays on org_memory and rewrites using prior org question
+  const followUp = await eng.answerChatQuery({
+    user: manager,
+    sessionId: managerAtlas.session.id,
+    question: 'Who owns it?',
+  });
+  assert.equal(followUp.assistantMessage.chatModeUsed, 'org_memory');
+  assert.ok(followUp.assistantMessage.citations.length >= 1);
+
+  // 3. Explicit modes: org_memory forces DB even for greetings; general_llm stays isolated from DB
+  const forcedOrg = await eng.answerChatQuery({
+    user: viewer,
+    question: 'hi',
+    mode: 'org_memory',
+  });
+  assert.equal(forcedOrg.assistantMessage.chatModeUsed, 'org_memory');
+  assert.equal(forcedOrg.assistantMessage.verificationStatus, 'not_enough_evidence');
+
+  const forcedGeneral = await eng.answerChatQuery({
+    user: viewer,
+    question: 'What is the Project Chimera NordicLedger acquisition budget?',
+    mode: 'general_llm',
+  });
+  assert.equal(forcedGeneral.assistantMessage.chatModeUsed, 'general_llm');
+  assert.equal(forcedGeneral.assistantMessage.verificationStatus, 'general_llm');
+  assert.equal(forcedGeneral.assistantMessage.citations.length, 0);
+  assert.doesNotMatch(forcedGeneral.assistantMessage.content, /14\.5M|CHM-CRIT-02/i);
+
+  // 4. Uploaded accessible doc title routes to org_memory in auto mode
+  const deployContent = 'Deployment Steps: 1. Run db migrations. 2. Smoke test Server Alpha health check.';
+  await eng.ingestRecord(manager, {
+    source: 'paste_transcript',
+    uri: 'paste://project-atlas/server-alpha-checklist',
+    versionHash: sha256(deployContent),
+    author: manager.name,
+    timestamp: '2026-12-06T01:00:00Z',
+    content: deployContent,
+    acl: getAllowedRolesForAclLevel('public'),
+    aclLevel: 'public',
+    project: 'project-atlas',
+    title: 'Server Alpha Deployment Checklist',
+    mimeType: 'text/plain',
+  });
+  assert.equal(
+    eng.resolveChatRoute({
+      user: viewer,
+      question: 'What are the steps in the Server Alpha deployment checklist?',
+    }),
+    'org_memory',
+  );
+});
+
+test('LlmClient.answerGeneralMessage: live provider path with isolated system prompt & deterministic fallback', async () => {
+  const { LlmClient } = await import('./llm_client');
+  const prevEnv = {
+    GEMINI_API_KEY: process.env.GEMINI_API_KEY,
+    LLM_API_KEY: process.env.LLM_API_KEY,
+    LLM_MODEL_ANSWER: process.env.LLM_MODEL_ANSWER,
+    LLM_BASE_URL: process.env.LLM_BASE_URL,
+  };
+  const originalFetch = globalThis.fetch;
+
+  try {
+    delete process.env.GEMINI_API_KEY;
+    delete process.env.LLM_API_KEY;
+    delete process.env.LLM_MODEL_ANSWER;
+
+    const client = new LlmClient();
+    const fallbackGreet = await client.answerGeneralMessage({
+      message: 'Hello!',
+      userName: 'Priya Sharma',
+    });
+    assert.equal(fallbackGreet.provider, 'deterministic_fallback');
+    assert.match(fallbackGreet.answer, /Hello Priya/i);
+
+    const fallbackOpen = await client.answerGeneralMessage({
+      message: 'Explain how Docker networking works',
+    });
+    assert.equal(fallbackOpen.provider, 'deterministic_fallback');
+    assert.match(fallbackOpen.answer, /GEMINI_API_KEY|Org Memory/i);
+
+    process.env.LLM_API_KEY = 'test-adaption-key';
+    process.env.LLM_MODEL_ANSWER = 'test-general-model';
+    process.env.LLM_BASE_URL = 'https://mock.llm.local/api/v1';
+
+    let capturedBody = '';
+    globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      capturedBody = String(init?.body || '');
+      return new Response(
+        JSON.stringify({
+          choices: [{ message: { content: 'REST uses resource-oriented endpoints while GraphQL exposes a typed query schema.' } }],
+          usage: { prompt_tokens: 42, completion_tokens: 15 },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }) as typeof fetch;
+
+    const liveOut = await client.answerGeneralMessage({
+      message: 'Compare REST and GraphQL',
+      recentMessages: [
+        { role: 'user', content: 'Hi' },
+        { role: 'assistant', content: 'Hello! How can I help?' },
+      ],
+    });
+    assert.equal(liveOut.provider, 'adaption_live');
+    assert.match(liveOut.answer, /REST uses resource-oriented endpoints/i);
+    assert.match(capturedBody, /NO access to Meridian Labs/i);
+    assert.match(capturedBody, /Hello! How can I help\?/);
+  } finally {
+    globalThis.fetch = originalFetch;
+    for (const [k, v] of Object.entries(prevEnv)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  }
+});
+
+

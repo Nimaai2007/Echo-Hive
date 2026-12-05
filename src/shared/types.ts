@@ -219,13 +219,16 @@ export interface Citation {
   verified: boolean;
 }
 
+export type ChatMode = 'auto' | 'org_memory' | 'general_llm';
+
 export interface ChatMessage {
   id: string;
   role: 'user' | 'assistant';
   content: string;
   rewrittenQuery?: string;
   citations: Citation[];
-  verificationStatus?: 'verified' | 'not_enough_evidence' | 'partial';
+  verificationStatus?: 'verified' | 'not_enough_evidence' | 'partial' | 'general_llm';
+  chatModeUsed?: 'org_memory' | 'general_llm';
   timestamp: string;
 }
 
