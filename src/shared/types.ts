@@ -436,4 +436,72 @@ export interface ProjectDecisionsResponse {
   };
 }
 
+export type KnowledgeGraphNodeType =
+  | 'person'
+  | 'project'
+  | 'decision'
+  | 'problem'
+  | 'solution'
+  | 'deadline'
+  | 'event'
+  | 'meeting'
+  | 'file'
+  | 'concept';
+
+export interface KnowledgeGraphNode {
+  id: string;
+  label: string;
+  type: KnowledgeGraphNodeType;
+  projectId: string;
+  datasetId?: string;
+  description?: string;
+  sourceDocIds: string[];
+  aclLevel?: AclLevel;
+}
+
+export interface KnowledgeGraphEdge {
+  id: string;
+  source: string;
+  target: string;
+  label: string;
+  projectId: string;
+  sourceDocId?: string;
+}
+
+export interface KnowledgeGraphResponse {
+  source: 'cognee_rest' | 'local_graph_fallback';
+  cogneeReachable: boolean;
+  cogneeBaseUrl: string;
+  detail: string;
+  nodes: KnowledgeGraphNode[];
+  edges: KnowledgeGraphEdge[];
+  projects: Array<{ id: string; name: string }>;
+}
+
+export interface EchoHighlightCard {
+  id: string;
+  kind: 'echo' | 'superseded_decision';
+  echoId?: string;
+  category: 'redebated_decision' | 'superseded_decision' | 'recurring_bug' | 'historical_precedent';
+  title: string;
+  triggerTitle?: string;
+  summary: string;
+  sourceTitle: string;
+  sourceSpan: string;
+  projectId: string;
+  projectName: string;
+  periodLabel: string;
+  supersededByTitle?: string;
+  owner?: string;
+  thumbsUp?: number;
+  thumbsDown?: number;
+  userVote?: 'up' | 'down' | null;
+}
+
+export interface EchoHighlightsResponse {
+  highlights: EchoHighlightCard[];
+  projects: Array<{ id: string; name: string }>;
+}
+
+
 

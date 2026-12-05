@@ -9,9 +9,13 @@ import type {
   ConnectorId,
   ConnectorRecord,
   ConnectorStatus,
+  EchoHighlightsResponse,
   EchoRecord,
   GraphEntity,
   GraphRelation,
+  KnowledgeGraphEdge,
+  KnowledgeGraphNode,
+  KnowledgeGraphResponse,
   MaskedConflictView,
   MemoryUnit,
   Project,
@@ -22,6 +26,7 @@ import type {
   SourceDocument,
   User,
 } from '../shared/types';
+import { buildEchoHighlightCards } from '../shared/knowledge_graph';
 import { cogneeClient, tokenize, type CogneeSearchHit } from './cognee_client';
 import { fetchConnectorRecords } from './connectors';
 import { dbStore, type DatabaseStatus } from './db';
@@ -1346,6 +1351,127 @@ export class EchoHiveEngine {
     });
 
     return conf;
+  }
+
+  public getEchoHighlightsForUser(user: User, projectId?: string): EchoHighlightsResponse {
+    const accessibleProjects = this.getAccessibleProjects(user);
+    if (projectId && projectId !== 'all' && !accessibleProjects.some((p) => p.id === projectId)) {
+      throw new Error('Access denied: you do not have permission to view Echo highlights for this project.');
+    }
+
+    const accessibleDocs = new Set(this.getDocumentsForUser(user).map((d) => d.id));
+    const echoes = this.getEchoesForUser(user);
+    const accessibleUnits = this.memoryUnits.filter(
+      (u) => canUserAccessResource(user, u) && accessibleDocs.has(u.sourceDocId),
+    );
+
+    const allHighlights = buildEchoHighlightCards({
+      echoes,
+      accessibleUnits,
+      projects: accessibleProjects,
+      currentUserId: user.id,
+    });
+
+    const filtered =
+      projectId && projectId !== 'all'
+        ? allHighlights.filter((h) => h.projectId === projectId)
+        : allHighlights;
+
+    return {
+      highlights: filtered,
+      projects: accessibleProjects.map((p) => ({ id: p.id, name: p.name })),
+    };
+  }
+
+  public async getKnowledgeGraphForUser(
+    user: User,
+    projectId?: string,
+  ): Promise<KnowledgeGraphResponse> {
+    const accessibleProjects = this.getAccessibleProjects(user);
+    if (projectId && projectId !== 'all' && !accessibleProjects.some((p) => p.id === projectId)) {
+      throw new Error('Access denied: you do not have permission to view this project graph.');
+    }
+
+    const accessibleDocs = this.getDocumentsForUser(user).filter(
+      (d) => !projectId || projectId === 'all' || d.projectId === projectId || d.projectId === 'org-public',
+    );
+    const permittedDatasets = Array.from(
+      new Map(
+        accessibleDocs.map((d) => [d.datasetId, { datasetId: d.datasetId, projectId: d.projectId }]),
+      ).values(),
+    );
+
+    const health = await cogneeClient.healthCheck();
+    const liveGraph = await cogneeClient.getKnowledgeGraph({
+      user,
+      permittedDatasets,
+    });
+
+    if (liveGraph && liveGraph.nodes.length > 0) {
+      return {
+        source: 'cognee_rest',
+        cogneeReachable: true,
+        cogneeBaseUrl: health.baseUrl,
+        detail: 'Loaded live knowledge graph from Cognee REST API (/api/v1/datasets/{id}/graph).',
+        nodes: liveGraph.nodes,
+        edges: liveGraph.edges,
+        projects: accessibleProjects.map((p) => ({ id: p.id, name: p.name })),
+      };
+    }
+
+    // Seamless ACL-filtered local graph fallback (works on Render Free where Cognee is disabled)
+    const internal = this.getInternalGraphForUser(user);
+    let entities = internal.entities;
+    let relations = internal.relations;
+
+    if (projectId && projectId !== 'all') {
+      const projectEntityIds = new Set(
+        entities.filter((e) => e.projectId === projectId).map((e) => e.id),
+      );
+      relations = relations.filter(
+        (r) =>
+          r.projectId === projectId ||
+          projectEntityIds.has(r.sourceEntityId) ||
+          projectEntityIds.has(r.targetEntityId),
+      );
+      const referencedIds = new Set<string>(projectEntityIds);
+      for (const r of relations) {
+        referencedIds.add(r.sourceEntityId);
+        referencedIds.add(r.targetEntityId);
+      }
+      entities = entities.filter((e) => referencedIds.has(e.id));
+    }
+
+    const nodes: KnowledgeGraphNode[] = entities.map((e) => ({
+      id: e.id,
+      label: e.name,
+      type: e.type,
+      projectId: e.projectId,
+      description: e.description,
+      sourceDocIds: e.sourceDocIds,
+      aclLevel: e.aclLevel,
+    }));
+
+    const edges: KnowledgeGraphEdge[] = relations.map((r) => ({
+      id: r.id,
+      source: r.sourceEntityId,
+      target: r.targetEntityId,
+      label: r.relation,
+      projectId: r.projectId,
+      sourceDocId: r.sourceDocId,
+    }));
+
+    return {
+      source: 'local_graph_fallback',
+      cogneeReachable: health.reachable,
+      cogneeBaseUrl: health.baseUrl,
+      detail: health.reachable
+        ? 'Cognee returned an empty graph; showing ACL-filtered organizational memory graph.'
+        : 'Cognee service offline in current runtime; showing ACL-filtered organizational memory graph.',
+      nodes,
+      edges,
+      projects: accessibleProjects.map((p) => ({ id: p.id, name: p.name })),
+    };
   }
 
   // Internal ACL-filtered entity/relation helper retained for retrieval & node drawer inspection

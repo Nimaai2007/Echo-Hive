@@ -1,4 +1,11 @@
-import type { Project, SourceDocument, User } from '../shared/types';
+import type {
+  KnowledgeGraphEdge,
+  KnowledgeGraphNode,
+  KnowledgeGraphNodeType,
+  Project,
+  SourceDocument,
+  User,
+} from '../shared/types';
 import { canUserAccessResource, decryptSecret } from './security';
 
 export interface CogneeSearchHit {
@@ -663,6 +670,157 @@ export class CogneeClient {
 
     scored.sort((a, b) => b.score - a.score);
     return { hits: scored.slice(0, topK), deniedCount };
+  }
+
+  /**
+   * Fetches the Knowledge Graph from Cognee REST API (GET /api/v1/datasets/{dataset_id}/graph)
+   * strictly across datasets the authenticated user is permitted to access.
+   * Returns null immediately when Cognee is unreachable (e.g. Render free deployment)
+   * so callers can seamlessly fall back to the local ACL-filtered graph.
+   */
+  public async getKnowledgeGraph(params: {
+    user: User;
+    permittedDatasets: Array<{ datasetId: string; projectId: string }>;
+  }): Promise<{ nodes: KnowledgeGraphNode[]; edges: KnowledgeGraphEdge[] } | null> {
+    const health = await this.healthCheck();
+    if (!health.reachable || params.permittedDatasets.length === 0) {
+      return null;
+    }
+
+    const normalizeNodeType = (raw?: string): KnowledgeGraphNodeType => {
+      const lower = (raw || '').toLowerCase();
+      if (lower.includes('person') || lower.includes('user') || lower.includes('author')) return 'person';
+      if (lower.includes('project') || lower.includes('repo')) return 'project';
+      if (lower.includes('decision') || lower.includes('adr') || lower.includes('policy')) return 'decision';
+      if (lower.includes('problem') || lower.includes('bug') || lower.includes('incident') || lower.includes('issue')) {
+        return 'problem';
+      }
+      if (lower.includes('solution') || lower.includes('fix') || lower.includes('mitigation')) return 'solution';
+      if (lower.includes('deadline') || lower.includes('milestone')) return 'deadline';
+      if (lower.includes('meeting') || lower.includes('sync')) return 'meeting';
+      if (lower.includes('event') || lower.includes('calendar')) return 'event';
+      if (lower.includes('file') || lower.includes('document') || lower.includes('chunk')) return 'file';
+      return 'concept';
+    };
+
+    try {
+      const headers = await this.resolveUserAuthHeaders(params.user);
+      const bearerToken = headers.Authorization?.replace(/^Bearer\s+/i, '');
+      const uniqueDatasetNames = Array.from(new Set(params.permittedDatasets.map((d) => d.datasetId)));
+      const projectByDataset = new Map(params.permittedDatasets.map((d) => [d.datasetId, d.projectId]));
+
+      if (bearerToken) {
+        await this.resolveDatasetUuids(uniqueDatasetNames, bearerToken);
+      }
+
+      const nodeMap = new Map<string, KnowledgeGraphNode>();
+      const edgeMap = new Map<string, KnowledgeGraphEdge>();
+
+      for (const dsName of uniqueDatasetNames) {
+        const dsUuid = this.datasetUuidByName.get(dsName);
+        if (!dsUuid) continue;
+        const projectId = projectByDataset.get(dsName) || 'org-public';
+
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 2500);
+        try {
+          const res = await fetch(
+            `${this.baseUrl}/api/v1/datasets/${encodeURIComponent(dsUuid)}/graph`,
+            {
+              headers,
+              signal: controller.signal,
+            },
+          );
+          clearTimeout(timer);
+          if (!res.ok) continue;
+
+          const payload = (await res.json()) as {
+            nodes?: Array<{
+              id?: string | number;
+              label?: string;
+              name?: string;
+              type?: string;
+              properties?: Record<string, unknown>;
+            }>;
+            edges?: Array<{
+              id?: string | number;
+              source?: string | number;
+              target?: string | number;
+              label?: string;
+              relationship_name?: string;
+              type?: string;
+            }>;
+            links?: Array<{
+              id?: string | number;
+              source?: string | number;
+              target?: string | number;
+              label?: string;
+              relationship_name?: string;
+              type?: string;
+            }>;
+          };
+
+          const rawNodes = Array.isArray(payload.nodes) ? payload.nodes : [];
+          const rawEdges = Array.isArray(payload.edges)
+            ? payload.edges
+            : Array.isArray(payload.links)
+              ? payload.links
+              : [];
+
+          for (const rn of rawNodes) {
+            if (nodeMap.size >= 120) break;
+            const id = String(rn.id ?? '').trim();
+            if (!id || nodeMap.has(id)) continue;
+            const props = rn.properties || {};
+            const label = String(rn.label || rn.name || props.name || props.title || id).slice(0, 80);
+            const rawType = String(rn.type || props.type || '');
+            const desc =
+              typeof props.description === 'string'
+                ? props.description.slice(0, 220)
+                : typeof props.summary === 'string'
+                  ? props.summary.slice(0, 220)
+                  : undefined;
+
+            nodeMap.set(id, {
+              id,
+              label,
+              type: normalizeNodeType(rawType),
+              projectId,
+              datasetId: dsName,
+              description: desc,
+              sourceDocIds: [],
+            });
+          }
+
+          for (const re of rawEdges) {
+            if (edgeMap.size >= 240) break;
+            const source = String(re.source ?? '').trim();
+            const target = String(re.target ?? '').trim();
+            if (!source || !target || !nodeMap.has(source) || !nodeMap.has(target)) continue;
+            const relLabel = String(re.label || re.relationship_name || re.type || 'RELATED_TO').slice(0, 48);
+            const edgeKey = `${source}->${target}:${relLabel}`;
+            if (edgeMap.has(edgeKey)) continue;
+            edgeMap.set(edgeKey, {
+              id: String(re.id || `cg-edge-${edgeMap.size + 1}`),
+              source,
+              target,
+              label: relLabel,
+              projectId,
+            });
+          }
+        } catch {
+          clearTimeout(timer);
+        }
+      }
+
+      if (nodeMap.size === 0) return null;
+      return {
+        nodes: Array.from(nodeMap.values()),
+        edges: Array.from(edgeMap.values()),
+      };
+    } catch {
+      return null;
+    }
   }
 }
 

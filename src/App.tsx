@@ -6,7 +6,9 @@ import {
   LogOut,
   Menu,
   MessageSquare,
+  Network,
   Plus,
+  Radio,
   Shield,
   X,
 } from 'lucide-react';
@@ -15,11 +17,13 @@ import { apiFetch, setAuthToken } from './lib/api';
 import { AdminView } from './components/AdminView';
 import { ChatView } from './components/ChatView';
 import { DecisionsView } from './components/DecisionsView';
+import { EchoView } from './components/EchoView';
+import { KnowledgeGraphView } from './components/KnowledgeGraphView';
 import { LoginView } from './components/LoginView';
 import { ProjectHistoryView } from './components/ProjectHistoryView';
 import { SourcesView } from './components/SourcesView';
 
-type NavTab = 'chat' | 'sources' | 'decisions' | 'history' | 'admin';
+type NavTab = 'chat' | 'sources' | 'decisions' | 'echo' | 'graph' | 'history' | 'admin';
 
 const NAV_ITEMS: Array<{
   id: NavTab;
@@ -30,6 +34,8 @@ const NAV_ITEMS: Array<{
   { id: 'chat', label: 'Chat', icon: MessageSquare },
   { id: 'sources', label: 'Sources & Upload', icon: Database },
   { id: 'decisions', label: 'Decisions', icon: GitCompareArrows },
+  { id: 'echo', label: 'Echo', icon: Radio },
+  { id: 'graph', label: 'Knowledge Graph', icon: Network },
   { id: 'history', label: 'Project History', icon: GitBranch },
   { id: 'admin', label: 'Admin', icon: Shield, adminOnly: true },
 ];
@@ -312,6 +318,8 @@ export default function App() {
           )}
           {activeTab === 'sources' && <SourcesView user={user} />}
           {activeTab === 'decisions' && <DecisionsView user={user} projects={projects} />}
+          {activeTab === 'echo' && <EchoView user={user} projects={projects} />}
+          {activeTab === 'graph' && <KnowledgeGraphView user={user} projects={projects} />}
           {activeTab === 'history' && <ProjectHistoryView user={user} projects={projects} />}
           {activeTab === 'admin' && <AdminView user={user} />}
         </main>

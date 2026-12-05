@@ -808,4 +808,192 @@ test('LlmClient.answerGeneralMessage: live provider path with isolated system pr
   }
 });
 
+test('Echo & Knowledge Graph Helpers: deterministic bounded layout, edge pruning, and deduplicated highlight cards', async () => {
+  const { buildEchoHighlightCards, computeKnowledgeGraphLayout, filterKnowledgeGraph } =
+    await import('../shared/knowledge_graph');
+
+  const sampleNodes = [
+    {
+      id: 'n1',
+      label: 'Project Atlas',
+      type: 'project' as const,
+      projectId: 'project-atlas',
+      sourceDocIds: ['doc-01'],
+    },
+    {
+      id: 'n2',
+      label: 'Redis Connection Pool',
+      type: 'concept' as const,
+      projectId: 'project-atlas',
+      sourceDocIds: ['doc-01'],
+    },
+    {
+      id: 'n3',
+      label: 'ADR-019 Auth Cookies',
+      type: 'decision' as const,
+      projectId: 'project-atlas',
+      sourceDocIds: ['doc-04'],
+    },
+    {
+      id: 'n4',
+      label: 'Project Beacon',
+      type: 'project' as const,
+      projectId: 'project-beacon',
+      sourceDocIds: ['doc-07'],
+    },
+  ];
+  const sampleEdges = [
+    { id: 'e1', source: 'n1', target: 'n2', label: 'uses', projectId: 'project-atlas' },
+    { id: 'e2', source: 'n1', target: 'n3', label: 'decided', projectId: 'project-atlas' },
+    { id: 'e3', source: 'n2', target: 'n4', label: 'links', projectId: 'project-beacon' },
+  ];
+
+  const filtered = filterKnowledgeGraph(sampleNodes, sampleEdges, {
+    projectId: 'project-atlas',
+    nodeType: 'all',
+    search: '',
+  });
+  assert.equal(filtered.nodes.length, 3);
+  assert.equal(filtered.edges.length, 2); // e3 pruned because n4 is outside project-atlas
+
+  const searchFiltered = filterKnowledgeGraph(sampleNodes, sampleEdges, {
+    projectId: 'all',
+    nodeType: 'concept',
+    search: 'redis',
+  });
+  assert.equal(searchFiltered.nodes.length, 1);
+  assert.equal(searchFiltered.nodes[0].id, 'n2');
+  assert.equal(searchFiltered.edges.length, 0);
+
+  const layout = computeKnowledgeGraphLayout(filtered.nodes, filtered.edges, 960, 560);
+  assert.equal(layout.length, 3);
+  for (const pos of layout) {
+    assert.ok(Number.isFinite(pos.x) && pos.x >= 40 && pos.x <= 920);
+    assert.ok(Number.isFinite(pos.y) && pos.y >= 40 && pos.y <= 520);
+  }
+
+  const cards = buildEchoHighlightCards({
+    echoes: [],
+    accessibleUnits: [
+      {
+        id: 'mu-old',
+        type: 'decision',
+        topic: 'auth-session',
+        title: 'Legacy JWT localStorage Decision',
+        summary: 'Store stateless JWT tokens in browser localStorage.',
+        owner: 'Alex Rivera',
+        sourceDocId: 'doc-03',
+        sourceTitle: 'ADR-007',
+        sourceUri: 'doc://adr-007',
+        sourceSpan: 'Store stateless JWT tokens in browser localStorage.',
+        confidence: 0.94,
+        validFrom: '2026-06-15T10:00:00Z',
+        validTo: '2026-10-01T10:00:00Z',
+        supersededBy: 'mu-new',
+        projectId: 'project-atlas',
+        datasetId: 'ds-atlas-public',
+        aclRoles: ['admin', 'manager', 'member', 'viewer'],
+        aclLevel: 'public',
+        createdAt: '2026-06-15T10:00:00Z',
+      },
+      {
+        id: 'mu-new',
+        type: 'decision',
+        topic: 'auth-session',
+        title: 'Rotating HttpOnly Cookies',
+        summary: 'Use rotating HttpOnly refresh cookies.',
+        owner: 'Elena Rostova',
+        sourceDocId: 'doc-04',
+        sourceTitle: 'ADR-019',
+        sourceUri: 'doc://adr-019',
+        sourceSpan: 'Use rotating HttpOnly refresh cookies.',
+        confidence: 0.96,
+        validFrom: '2026-10-01T10:00:00Z',
+        validTo: null,
+        supersededBy: null,
+        projectId: 'project-atlas',
+        datasetId: 'ds-atlas-public',
+        aclRoles: ['admin', 'manager', 'member', 'viewer'],
+        aclLevel: 'public',
+        createdAt: '2026-10-01T10:00:00Z',
+      },
+    ],
+    projects: [
+      {
+        id: 'project-atlas',
+        name: 'Project Atlas',
+        code: 'ATLAS',
+        description: '',
+        datasetId: 'ds-atlas-public',
+        restrictedDatasetId: 'ds-atlas-restricted',
+        ownerId: 'u-1',
+        createdAt: '2026-01-01T00:00:00Z',
+      },
+    ],
+    currentUserId: 'u-1',
+  });
+  assert.equal(cards.length, 1);
+  assert.equal(cards[0].category, 'superseded_decision');
+  assert.equal(cards[0].supersededByTitle, 'Rotating HttpOnly Cookies');
+});
+
+test('Echo & Knowledge Graph Engine Endpoints: strict RBAC isolation and Render-safe Cognee fallback', async () => {
+  const prevCogneeUrl = process.env.COGNEE_BASE_URL;
+  try {
+    // Simulate Render Free config where Cognee REST is unreachable on port 9
+    process.env.COGNEE_BASE_URL = 'http://127.0.0.1:9';
+
+    const eng = new EchoHiveEngine();
+    const manager = eng.getUserByEmail('elena.manager@meridian-labs.io')!;
+    const viewer = eng.getUserByEmail('priya.viewer@meridian-labs.io')!;
+
+    // 1. Echo highlights enforce strict RBAC
+    const managerEchoes = eng.getEchoHighlightsForUser(manager);
+    assert.ok(managerEchoes.highlights.some((c) => c.echoId === 'echo-01'));
+    assert.ok(managerEchoes.highlights.some((c) => c.echoId === 'echo-02'));
+    assert.ok(managerEchoes.highlights.some((c) => c.echoId === 'echo-03'));
+    assert.ok(
+      managerEchoes.highlights.some(
+        (c) => c.category === 'superseded_decision' && c.id === 'forgotten-mu-03',
+      ),
+    );
+
+    const viewerEchoes = eng.getEchoHighlightsForUser(viewer);
+    assert.equal(viewerEchoes.highlights.some((c) => c.echoId === 'echo-03'), false);
+    assert.equal(viewerEchoes.highlights.some((c) => c.echoId === 'echo-01'), false);
+    assert.doesNotMatch(
+      JSON.stringify(viewerEchoes),
+      /NordicLedger|14\.5M|CHM-CRIT-02|project-chimera|project-beacon/i,
+    );
+    assert.ok(viewerEchoes.highlights.some((c) => c.echoId === 'echo-02'));
+    assert.ok(
+      viewerEchoes.highlights.some(
+        (c) => c.category === 'superseded_decision' && c.id === 'forgotten-mu-03',
+      ),
+    );
+    assert.throws(() => eng.getEchoHighlightsForUser(viewer, 'project-chimera'), /Access denied/i);
+
+    // 2. Knowledge Graph gracefully falls back when Cognee is disabled/unreachable and enforces RBAC
+    const managerGraph = await eng.getKnowledgeGraphForUser(manager);
+    assert.equal(managerGraph.source, 'local_graph_fallback');
+    assert.ok(managerGraph.nodes.length >= 6);
+    assert.ok(managerGraph.edges.length >= 4);
+    assert.ok(managerGraph.nodes.some((n) => n.id === 'ent-sec-nordic'));
+
+    const viewerGraph = await eng.getKnowledgeGraphForUser(viewer);
+    assert.equal(viewerGraph.source, 'local_graph_fallback');
+    assert.ok(viewerGraph.nodes.length >= 3);
+    assert.equal(viewerGraph.nodes.some((n) => n.id === 'ent-sec-nordic'), false);
+    assert.doesNotMatch(
+      JSON.stringify(viewerGraph),
+      /NordicLedger|14\.5M|project-chimera|project-beacon/i,
+    );
+    await assert.rejects(() => eng.getKnowledgeGraphForUser(viewer, 'project-chimera'), /Access denied/i);
+  } finally {
+    if (prevCogneeUrl === undefined) delete process.env.COGNEE_BASE_URL;
+    else process.env.COGNEE_BASE_URL = prevCogneeUrl;
+  }
+});
+
+
 

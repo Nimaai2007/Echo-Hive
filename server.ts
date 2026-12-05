@@ -595,6 +595,30 @@ app.post('/api/conflicts/:id/resolve', requireAuth, (req, res) => {
   }
 });
 
+app.get('/api/echoes', requireAuth, (req, res) => {
+  try {
+    const projectId = typeof req.query.projectId === 'string' ? req.query.projectId.trim() : undefined;
+    const data = engine.getEchoHighlightsForUser(req.authUser!, projectId);
+    res.json(data);
+  } catch (err) {
+    res.status(403).json({
+      error: err instanceof Error ? err.message : 'Access denied to Echo highlights.',
+    });
+  }
+});
+
+app.get('/api/graph', requireAuth, async (req, res) => {
+  try {
+    const projectId = typeof req.query.projectId === 'string' ? req.query.projectId.trim() : undefined;
+    const graph = await engine.getKnowledgeGraphForUser(req.authUser!, projectId);
+    res.json(graph);
+  } catch (err) {
+    res.status(403).json({
+      error: err instanceof Error ? err.message : 'Access denied to Knowledge Graph.',
+    });
+  }
+});
+
 app.post('/api/echoes/:id/feedback', requireAuth, (req, res) => {
   try {
     const { vote } = req.body as { vote?: 'up' | 'down' };
