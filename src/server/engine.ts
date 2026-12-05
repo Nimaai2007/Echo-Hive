@@ -21,8 +21,9 @@ import type {
   SourceDocument,
   User,
 } from '../shared/types';
-import { cogneeClient, tokenize } from './cognee_client';
+import { cogneeClient, tokenize, type CogneeSearchHit } from './cognee_client';
 import { fetchConnectorRecords } from './connectors';
+import { dbStore, type DatabaseStatus } from './db';
 import { buildProjectDecisions } from './decision_view';
 import { buildProjectHistory } from './history_builder';
 import { llmClient } from './llm_client';
@@ -112,6 +113,53 @@ export class EchoHiveEngine {
     ];
   }
 
+  public async initPersistence(): Promise<void> {
+    const hydrated = await dbStore.init({
+      projects: this.projects,
+      users: this.users,
+      documents: this.documents,
+      memoryUnits: this.memoryUnits,
+      conflicts: this.conflicts,
+      echoes: this.echoes,
+      entities: this.entities,
+      relations: this.relations,
+      connectors: this.connectors,
+      chatSessions: this.chatSessions,
+      auditLogs: this.auditLogs,
+    });
+    if (hydrated) {
+      this.projects = hydrated.projects;
+      this.users = hydrated.users;
+      this.documents = hydrated.documents;
+      this.memoryUnits = hydrated.memoryUnits;
+      this.conflicts = hydrated.conflicts;
+      this.echoes = hydrated.echoes;
+      this.entities = hydrated.entities;
+      this.relations = hydrated.relations;
+      this.connectors = hydrated.connectors;
+      this.chatSessions = hydrated.chatSessions;
+      this.auditLogs = hydrated.auditLogs;
+    }
+  }
+
+  public async getDatabaseStatus(): Promise<DatabaseStatus> {
+    return dbStore.getStatus({
+      documents: this.documents.length,
+      embeddedDocuments: this.documents.length,
+      memoryUnits: this.memoryUnits.length,
+      conflicts: this.conflicts.length,
+      echoes: this.echoes.length,
+      chatSessions: this.chatSessions.length,
+    });
+  }
+
+  private persistAsync(op: Promise<unknown>, label: string): void {
+    if (!dbStore.isConnected()) return;
+    op.catch((err) => {
+      console.warn(`[db] Write-through failed (${label}):`, err instanceof Error ? err.message : String(err));
+    });
+  }
+
   public toPublicUser(u: User): PublicUser {
     const { passwordHash: _pw, encryptedCogneeToken: _tok, ...pub } = u;
     return pub;
@@ -126,14 +174,16 @@ export class EchoHiveEngine {
   }
 
   private recordAudit(entry: Omit<AuditLogEntry, 'id' | 'timestamp'>): void {
-    this.auditLogs.unshift({
+    const fullEntry: AuditLogEntry = {
       ...entry,
       id: `aud-${crypto.randomUUID().slice(0, 8)}`,
       timestamp: new Date().toISOString(),
-    });
+    };
+    this.auditLogs.unshift(fullEntry);
     if (this.auditLogs.length > 500) {
       this.auditLogs.length = 500;
     }
+    this.persistAsync(dbStore.insertAuditLog(fullEntry), 'audit');
   }
 
   private resolveDatasetId(projectId: string, aclLevel: AclLevel): string {
@@ -219,6 +269,7 @@ export class EchoHiveEngine {
     };
 
     this.documents.unshift(newDoc);
+    this.persistAsync(dbStore.upsertDocument(newDoc), 'document');
 
     // Index in Cognee (or local fallback behind CogneeClient adapter)
     await cogneeClient.ingestDocument(user, newDoc);
@@ -290,6 +341,7 @@ export class EchoHiveEngine {
         if (oldUnit && oldUnit.validTo === null) {
           oldUnit.validTo = unit.validFrom;
           oldUnit.supersededBy = unit.id;
+          this.persistAsync(dbStore.upsertMemoryUnit(oldUnit), 'memory_unit_supersede');
         }
       } else if (evolution.action === 'contradicts' && evolution.oldId) {
         const oldUnit = this.memoryUnits.find((u) => u.id === evolution.oldId);
@@ -315,10 +367,12 @@ export class EchoHiveEngine {
           };
           this.conflicts.unshift(conflict);
           createdConflicts.push(conflict);
+          this.persistAsync(dbStore.upsertConflict(conflict), 'conflict');
         }
       }
 
       this.memoryUnits.unshift(unit);
+      this.persistAsync(dbStore.upsertMemoryUnit(unit), 'memory_unit');
       createdUnits.push(unit);
       evolutionActions.push({
         unitId: unit.id,
@@ -367,7 +421,7 @@ export class EchoHiveEngine {
     const entityType: GraphEntity['type'] =
       unit.type === 'project_update' ? 'file' : unit.type;
 
-    this.entities.push({
+    const newEnt: GraphEntity = {
       id: unitEntityId,
       name: unit.title.slice(0, 60),
       type: entityType,
@@ -376,14 +430,16 @@ export class EchoHiveEngine {
       aclLevel: doc.aclLevel,
       sourceDocIds: [doc.id],
       description: unit.summary.slice(0, 180),
-    });
+    };
+    this.entities.push(newEnt);
+    this.persistAsync(dbStore.upsertEntity(newEnt), 'entity');
 
     const projectEnt = this.entities.find(
       (e) => e.type === 'project' && e.projectId === doc.projectId,
     );
     if (projectEnt) {
       const strict = strictestAcl(projectEnt, doc);
-      this.relations.push({
+      const newRel: GraphRelation = {
         id: `rel-${crypto.randomUUID().slice(0, 8)}`,
         sourceEntityId: projectEnt.id,
         targetEntityId: unitEntityId,
@@ -392,13 +448,81 @@ export class EchoHiveEngine {
         aclRoles: strict.aclRoles,
         aclLevel: strict.aclLevel,
         sourceDocId: doc.id,
-      });
+      };
+      this.relations.push(newRel);
+      this.persistAsync(dbStore.upsertRelation(newRel), 'relation');
     }
   }
 
   // ============================================================================
   // D. RETRIEVAL & CITED CHAT (ACL enforced BEFORE LLM + Verification Pass)
   // ============================================================================
+
+  /**
+   * Builds strictly ACL-filtered structured memory notes (ACTIVE, SUPERSEDED, and OPEN CONFLICT)
+   * to ground chat synthesis without leaking restricted decisions or conflicts.
+   */
+  public buildChatMemoryNotes(params: {
+    user: User;
+    searchTerms: string[];
+    hitDocIds: Set<string>;
+    sqlUnits?: MemoryUnit[];
+  }): string[] {
+    const terms = Array.from(
+      new Set(params.searchTerms.map((t) => t.trim().toLowerCase()).filter((t) => t.length >= 2)),
+    );
+
+    const candidateUnits =
+      params.sqlUnits && params.sqlUnits.length > 0
+        ? params.sqlUnits.filter((u) => canUserAccessResource(params.user, u))
+        : this.memoryUnits.filter((u) => {
+            if (!canUserAccessResource(params.user, u)) return false;
+            if (params.hitDocIds.has(u.sourceDocId)) return true;
+            if (terms.length === 0) return false;
+            const hay = `${u.topic} ${u.title} ${u.summary}`.toLowerCase();
+            const matched = terms.filter((t) => hay.includes(t)).length;
+            return matched >= (terms.length >= 3 ? 2 : 1);
+          });
+
+    const seenUnitIds = new Set<string>();
+    const notes: string[] = [];
+
+    for (const u of candidateUnits) {
+      if (seenUnitIds.has(u.id)) continue;
+      seenUnitIds.add(u.id);
+      if (u.validTo === null) {
+        notes.push(`ACTIVE (${u.type} · ${u.topic}): ${u.title} — ${u.summary}`);
+      } else {
+        notes.push(
+          `SUPERSEDED (${u.type} · ${u.topic}${u.supersededBy ? `, replaced by ${u.supersededBy}` : ''}): ${u.title} — ${u.summary}`,
+        );
+      }
+      if (notes.length >= 5) break;
+    }
+
+    // Include ONLY open conflicts where the user can access the conflict AND both source documents
+    for (const conf of this.conflicts) {
+      if (conf.status !== 'open') continue;
+      const docA = this.documents.find((d) => d.id === conf.sourceDocAId);
+      const docB = this.documents.find((d) => d.id === conf.sourceDocBId);
+      const allowed =
+        canUserAccessResource(params.user, conf) &&
+        (!docA || canUserAccessResource(params.user, docA)) &&
+        (!docB || canUserAccessResource(params.user, docB));
+      if (!allowed) continue;
+
+      const linkedByDoc =
+        params.hitDocIds.has(conf.sourceDocAId) || params.hitDocIds.has(conf.sourceDocBId);
+      const hay = `${conf.topic} ${conf.summary} ${conf.reason}`.toLowerCase();
+      const matchedTerms = terms.filter((t) => hay.includes(t)).length;
+      if (linkedByDoc || (terms.length > 0 && matchedTerms >= (terms.length >= 3 ? 2 : 1))) {
+        notes.push(`OPEN CONFLICT (${conf.topic}): ${conf.summary} — ${conf.reason}`);
+      }
+      if (notes.length >= 8) break;
+    }
+
+    return notes;
+  }
 
   public async answerChatQuery(params: {
     user: User;
@@ -431,16 +555,54 @@ export class EchoHiveEngine {
       .map((m) => m.content)
       .slice(-3);
 
-    const rewrittenQuery = await llmClient.rewriteQueryWithHistory(cleanQuestion, recentQuestions);
-
-    // 1. Retrieve via CogneeClient AS the current user (strict ACL filter BEFORE retrieval/LLM)
-    const { hits, deniedCount } = await cogneeClient.search({
-      user: params.user,
-      query: rewrittenQuery,
-      documents: this.documents,
-      topK: 5,
-      minScore: 0.16,
+    const permittedProjectNames = this.getAccessibleProjects(params.user).map((p) => p.name);
+    const formulated = await llmClient.formulateDatabaseSearchQuery({
+      question: cleanQuestion,
+      recentUserQuestions: recentQuestions,
+      permittedProjects: permittedProjectNames,
     });
+    const rewrittenQuery = formulated.rewrittenQuery;
+    const searchTerms = Array.from(
+      new Set([...formulated.searchTerms, ...tokenize(rewrittenQuery)]),
+    ).slice(0, 10);
+
+    // 1. Hybrid retrieval: PostgreSQL (pgvector + FTS when connected) merged with Cognee/local fallback
+    const [sqlResult, cogneeResult, sqlUnits] = await Promise.all([
+      dbStore.isConnected()
+        ? dbStore.searchDocumentsSql({
+            user: params.user,
+            query: rewrittenQuery,
+            searchTerms,
+            topK: 5,
+          })
+        : Promise.resolve({ hits: [], deniedCount: 0 }),
+      cogneeClient.search({
+        user: params.user,
+        query: rewrittenQuery,
+        documents: this.documents,
+        topK: 5,
+        minScore: 0.16,
+      }),
+      dbStore.isConnected()
+        ? dbStore.searchMemoryUnitsSql({
+            user: params.user,
+            searchTerms,
+            limit: 8,
+          })
+        : Promise.resolve([]),
+    ]);
+
+    const mergedByDoc = new Map<string, CogneeSearchHit>();
+    for (const hit of [...sqlResult.hits, ...cogneeResult.hits]) {
+      const existing = mergedByDoc.get(hit.docId);
+      if (!existing || hit.score > existing.score) {
+        mergedByDoc.set(hit.docId, hit);
+      }
+    }
+    const hits = Array.from(mergedByDoc.values())
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 5);
+    const deniedCount = Math.max(sqlResult.deniedCount, cogneeResult.deniedCount);
 
     // 2. Graph expansion: pull linked accessible documents via ACL-filtered relations
     const hitDocIds = new Set(hits.map((h) => h.docId));
@@ -466,6 +628,7 @@ export class EchoHiveEngine {
           const qTokens = tokenize(rewrittenQuery);
           const overlap = tokenize(doc.content).filter((t) => qTokens.includes(t)).length;
           if (overlap >= 2) {
+            hitDocIds.add(doc.id);
             expandedEvidence.push({
               docId: doc.id,
               docTitle: doc.title,
@@ -484,13 +647,25 @@ export class EchoHiveEngine {
     // Track retrieval counts internally (no analytics UI/endpoint exposed)
     for (const ev of expandedEvidence.slice(0, 4)) {
       const doc = this.documents.find((d) => d.id === ev.docId);
-      if (doc) doc.retrievalCount += 1;
+      if (doc) {
+        doc.retrievalCount += 1;
+        this.persistAsync(dbStore.incrementDocumentRetrieval(doc.id), 'doc_retrieval_count');
+      }
     }
 
-    // 3. Synthesize cited answer + claim verification pass
+    // 3. Build ACL-filtered structured memory notes (ACTIVE / SUPERSEDED / OPEN CONFLICT)
+    const memoryNotes = this.buildChatMemoryNotes({
+      user: params.user,
+      searchTerms,
+      hitDocIds,
+      sqlUnits,
+    });
+
+    // 4. Synthesize grounded answer + claim verification pass
     const synthesized = await llmClient.synthesizeCitedAnswer({
       question: rewrittenQuery,
       evidence: expandedEvidence,
+      memoryNotes,
     });
 
     const now = new Date().toISOString();
@@ -514,6 +689,7 @@ export class EchoHiveEngine {
 
     session.messages.push(userMessage, assistantMessage);
     session.updatedAt = now;
+    this.persistAsync(dbStore.upsertChatSession(session), 'chat_session');
 
     this.recordAudit({
       userId: params.user.id,
@@ -632,6 +808,7 @@ export class EchoHiveEngine {
       };
 
       this.echoes.unshift(echo);
+      this.persistAsync(dbStore.upsertEcho(echo), 'echo');
       created.push(echo);
     }
 
@@ -670,6 +847,7 @@ export class EchoHiveEngine {
     echo.userFeedback[user.id] = vote;
     if (vote === 'up') echo.thumbsUp += 1;
     else echo.thumbsDown += 1;
+    this.persistAsync(dbStore.upsertEcho(echo), 'echo_feedback');
     return echo;
   }
 
@@ -792,8 +970,10 @@ export class EchoHiveEngine {
       if (losingUnit && losingUnit.validTo === null) {
         losingUnit.validTo = conf.resolvedAt;
         losingUnit.supersededBy = winningUnitId;
+        this.persistAsync(dbStore.upsertMemoryUnit(losingUnit), 'conflict_supersede');
       }
     }
+    this.persistAsync(dbStore.upsertConflict(conf), 'conflict_resolve');
 
     this.recordAudit({
       userId: user.id,
@@ -859,6 +1039,7 @@ export class EchoHiveEngine {
       conn.skippedUnchangedCount += skipped;
       conn.status = 'synced';
       conn.lastError = undefined;
+      this.persistAsync(dbStore.upsertConnector(conn), 'connector_sync');
 
       this.recordAudit({
         userId: user.id,
@@ -893,6 +1074,7 @@ export class EchoHiveEngine {
       const validIds = new Set(this.projects.map((p) => p.id));
       target.projectIds = updates.projectIds.filter((id) => validIds.has(id));
     }
+    this.persistAsync(dbStore.upsertUser(target), 'admin_user_update');
     this.recordAudit({
       userId: adminUser.id,
       userEmail: adminUser.email,

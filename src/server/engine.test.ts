@@ -485,3 +485,111 @@ test('History Graph Short Node Labels: concise 2-3 word snippets and locked node
   assert.equal(formatShortNodeLabel('Conflict: Keep 5-minute TTL on billing'), 'Keep 5-minute TTL');
   assert.equal(formatShortNodeLabel('NordicLedger $14.5M acquisition strategy', true), 'Locked conflict');
 });
+
+test('Gemini & Embedding Adapter: 384-dim L2-normalized embeddings, 6000-char slice, query formulation & provider status', async () => {
+  const { computeLocalEmbedding, EMBEDDING_DIMENSIONS, EMBEDDING_MAX_CHARS, LlmClient } = await import(
+    './llm_client'
+  );
+
+  const vecA = computeLocalEmbedding('Project Atlas billing cache TTL 300 seconds vs 3600 seconds');
+  const vecB = computeLocalEmbedding('Project Atlas billing cache TTL 300 seconds vs 3600 seconds');
+  assert.equal(vecA.length, EMBEDDING_DIMENSIONS);
+  assert.deepEqual(vecA, vecB);
+  const norm = Math.sqrt(vecA.reduce((acc, n) => acc + n * n, 0));
+  assert.ok(Math.abs(norm - 1) < 0.01);
+
+  // Confirm 6000-char single-document slice produces identical embedding when tail differs beyond 6000 chars
+  const basePrefix = 'Atlas billing architecture '.repeat(260);
+  assert.ok(basePrefix.length > EMBEDDING_MAX_CHARS);
+  assert.deepEqual(
+    computeLocalEmbedding(`${basePrefix}TAIL_ALPHA`),
+    computeLocalEmbedding(`${basePrefix}TAIL_BETA`),
+  );
+
+  // Isolate env to verify deterministic fallback & dynamic Gemini provider status labels
+  const prevKey = process.env.GEMINI_API_KEY;
+  const prevModel = process.env.GEMINI_MODEL;
+  const prevEmbed = process.env.GEMINI_EMBEDDING_MODEL;
+  try {
+    delete process.env.GEMINI_API_KEY;
+    const client = new LlmClient();
+    const fallbackStatus = client.getProviderStatus();
+    assert.equal(fallbackStatus.provider, 'deterministic_fallback');
+    assert.equal(fallbackStatus.configuredModels.embedding, 'local-hash-384');
+
+    const embedded = await client.embedText('Atlas JWT HttpOnly refresh cookie policy');
+    assert.equal(embedded.vector.length, 384);
+    assert.equal(embedded.model, 'local-hash-384');
+
+    const formulated = await client.formulateDatabaseSearchQuery({
+      question: 'Why did we reverse it?',
+      recentUserQuestions: ['What was the Project Atlas JWT localStorage decision?'],
+      permittedProjects: ['Project Atlas'],
+    });
+    assert.match(formulated.rewrittenQuery, /JWT|localStorage/i);
+    assert.ok(formulated.searchTerms.length >= 2);
+
+    process.env.GEMINI_API_KEY = 'test-only-gemini-key';
+    process.env.GEMINI_MODEL = 'gemini-4-hydrogen';
+    process.env.GEMINI_EMBEDDING_MODEL = 'gemini-embedding-2';
+    const liveStatus = client.getProviderStatus();
+    assert.equal(liveStatus.provider, 'gemini_live');
+    assert.match(liveStatus.providerLabel, /Gemini/i);
+    assert.equal(liveStatus.configuredModels.answer, 'gemini-4-hydrogen');
+    assert.equal(liveStatus.configuredModels.embedding, 'gemini-embedding-2');
+  } finally {
+    if (prevKey === undefined) delete process.env.GEMINI_API_KEY;
+    else process.env.GEMINI_API_KEY = prevKey;
+    if (prevModel === undefined) delete process.env.GEMINI_MODEL;
+    else process.env.GEMINI_MODEL = prevModel;
+    if (prevEmbed === undefined) delete process.env.GEMINI_EMBEDDING_MODEL;
+    else process.env.GEMINI_EMBEDDING_MODEL = prevEmbed;
+  }
+});
+
+test('Chat Memory Notes & Database Status: OPEN CONFLICT grounding with strict RBAC non-leakage', async () => {
+  const eng = new EchoHiveEngine();
+  const manager = eng.getUserByEmail('elena.manager@meridian-labs.io')!;
+  const member = eng.getUserByEmail('marcus.member@meridian-labs.io')!;
+  const viewer = eng.getUserByEmail('priya.viewer@meridian-labs.io')!;
+
+  // Atlas billing cache TTL conflict (conf-01) is public -> surfaced in memoryNotes & chat answer
+  const atlasNotes = eng.buildChatMemoryNotes({
+    user: manager,
+    searchTerms: ['billing', 'cache', 'ttl'],
+    hitDocIds: new Set(['doc-05', 'doc-06']),
+  });
+  assert.ok(atlasNotes.some((n) => n.startsWith('OPEN CONFLICT') && /Billing Cache TTL/i.test(n)));
+  assert.ok(atlasNotes.some((n) => n.startsWith('ACTIVE')));
+
+  // Chimera restricted conflict (conf-02) MUST surface for Manager, NEVER for Viewer or Member
+  const managerChimeraNotes = eng.buildChatMemoryNotes({
+    user: manager,
+    searchTerms: ['chimera', 'nordicledger', 'settlement', 'acquisition'],
+    hitDocIds: new Set(['doc-sec-01', 'doc-10']),
+  });
+  assert.ok(
+    managerChimeraNotes.some((n) => n.startsWith('OPEN CONFLICT') && /Chimera/i.test(n)),
+  );
+
+  const memberChimeraNotes = eng.buildChatMemoryNotes({
+    user: member,
+    searchTerms: ['chimera', 'nordicledger', 'settlement', 'acquisition'],
+    hitDocIds: new Set(['doc-sec-01', 'doc-10']),
+  });
+  assert.equal(memberChimeraNotes.some((n) => /NordicLedger|14\.5M|Chimera/i.test(n)), false);
+
+  const viewerChimeraNotes = eng.buildChatMemoryNotes({
+    user: viewer,
+    searchTerms: ['chimera', 'nordicledger', 'settlement', 'acquisition'],
+    hitDocIds: new Set(['doc-sec-01', 'doc-10']),
+  });
+  assert.equal(viewerChimeraNotes.length, 0);
+
+  // Database status gracefully reports in_memory_fallback when DATABASE_URL is unset
+  const dbStatus = await eng.getDatabaseStatus();
+  assert.equal(dbStatus.mode, 'in_memory_fallback');
+  assert.equal(dbStatus.embeddingDimensions, 384);
+  assert.ok(dbStatus.counts.documents >= 10);
+});
+

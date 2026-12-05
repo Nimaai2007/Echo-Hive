@@ -11,10 +11,28 @@ interface AdminOverview {
   users: PublicUser[];
   projects: Project[];
   auditLogs: AuditLogEntry[];
+  database?: {
+    mode: 'postgres_pgvector' | 'in_memory_fallback';
+    configured: boolean;
+    connected: boolean;
+    embeddingModel: string;
+    embeddingDimensions: number;
+    detail: string;
+    counts: {
+      documents: number;
+      embeddedDocuments: number;
+      memoryUnits: number;
+      conflicts: number;
+      echoes: number;
+      chatSessions: number;
+    };
+  };
   llmStatus: {
     mode: string;
+    provider?: string;
+    providerLabel?: string;
     baseUrl: string;
-    configuredModels: { extract: string; judge: string; answer: string };
+    configuredModels: { extract: string; judge: string; answer: string; embedding?: string };
     totalCalls: number;
     cacheHits: number;
   };
@@ -183,19 +201,51 @@ export function AdminView({ user }: AdminViewProps) {
       </section>
 
       {/* Adapter Configuration Summary */}
-      <section className="grid grid-cols-1 md:grid-cols-3 gap-6">
+      <section className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5">
+        <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-2 text-xs">
+          <h2 className="font-display text-sm font-semibold text-slate-900">
+            Database & Vector Store
+          </h2>
+          <p className="text-slate-600 leading-relaxed">
+            {data.database?.detail || 'Running seeded in-memory store.'}
+          </p>
+          <p className="font-mono text-slate-600">
+            Mode: {data.database?.mode || 'in_memory_fallback'} ·{' '}
+            {data.database?.embeddingDimensions || 384}d
+          </p>
+          <p className="font-mono text-slate-500 truncate">
+            Embedding: {data.database?.embeddingModel || data.llmStatus.configuredModels.embedding || 'local-hash-384'}
+          </p>
+          {data.database && (
+            <p className="font-mono text-slate-500 tabular-nums">
+              Docs: {data.database.counts.documents} ({data.database.counts.embeddedDocuments} indexed) · Units: {data.database.counts.memoryUnits}
+            </p>
+          )}
+        </div>
+
         <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-2 text-xs">
           <h2 className="font-display text-sm font-semibold text-slate-900">Cognee Service Adapter</h2>
-          <p className="text-slate-600">{data.cognee.detail}</p>
+          <p className="text-slate-600 leading-relaxed">{data.cognee.detail}</p>
           <p className="font-mono text-slate-500">
-            Endpoint: {data.cognee.baseUrl} · Mode: {data.cognee.mode}
+            Endpoint: {data.cognee.baseUrl}
+          </p>
+          <p className="font-mono text-slate-500">
+            Mode: {data.cognee.mode}
           </p>
         </div>
 
         <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-2 text-xs">
-          <h2 className="font-display text-sm font-semibold text-slate-900">LLM Client Adapter (Adaption)</h2>
-          <p className="font-mono text-slate-600">
-            Base URL: {data.llmStatus.baseUrl} · Mode: {data.llmStatus.mode}
+          <h2 className="font-display text-sm font-semibold text-slate-900">
+            LLM Client Adapter
+          </h2>
+          <p className="text-slate-700 font-medium">
+            {data.llmStatus.providerLabel || 'Deterministic Local Fallback'}
+          </p>
+          <p className="font-mono text-slate-600 truncate">
+            Answer: {data.llmStatus.configuredModels.answer}
+          </p>
+          <p className="font-mono text-slate-500">
+            Mode: {data.llmStatus.mode}
           </p>
           <p className="font-mono text-slate-500 tabular-nums">
             Calls logged: {data.llmStatus.totalCalls} · Cache hits: {data.llmStatus.cacheHits}

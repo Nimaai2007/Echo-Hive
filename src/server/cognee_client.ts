@@ -1,4 +1,4 @@
-import type { SourceDocument, User } from '../shared/types';
+import type { Project, SourceDocument, User } from '../shared/types';
 import { canUserAccessResource, decryptSecret } from './security';
 
 export interface CogneeSearchHit {
@@ -9,7 +9,7 @@ export interface CogneeSearchHit {
   datasetId: string;
   span: string;
   score: number;
-  backend: 'cognee_rest' | 'local_hybrid_fallback';
+  backend: 'cognee_rest' | 'postgres_hybrid' | 'local_hybrid_fallback';
 }
 
 export interface CogneeHealth {
@@ -17,6 +17,15 @@ export interface CogneeHealth {
   mode: 'cognee_rest' | 'local_hybrid_fallback';
   baseUrl: string;
   detail: string;
+}
+
+export interface CogneeRawSearchRow {
+  text?: string;
+  content?: string;
+  score?: number;
+  dataset_name?: string;
+  dataset_id?: string;
+  document_id?: string;
 }
 
 const STOPWORDS = new Set([
@@ -84,14 +93,16 @@ function extractBestSpan(content: string, queryTokens: string[]): string {
  *   - POST /api/v1/cognify
  *   - POST /api/v1/search
  *
- * When the pinned cognee/cognee:1.6.11 Docker service is unreachable (e.g. in a Docker-less
- * sandbox), the adapter automatically falls back to our deterministic hybrid semantic+BM25
- * retriever enforcing the EXACT same dataset-level + RBAC ACL boundaries before returning hits.
+ * Compatible with cognee/cognee:1.6.11 (dataset UUID resolution, per-user bearer auth,
+ * shortened 3,000ms negative health cache TTL, and robust ACL-safe row-to-document matching).
  */
 export class CogneeClient {
   private readonly baseUrl: string;
   private liveAvailable: boolean | null = null;
   private lastHealthCheck = 0;
+  private userTokenCache = new Map<string, string>();
+  private datasetUuidByName = new Map<string, string>();
+  private datasetNameByUuid = new Map<string, string>();
 
   constructor(baseUrl?: string) {
     this.baseUrl = (baseUrl || process.env.COGNEE_BASE_URL || 'http://cognee:8000').replace(
@@ -102,7 +113,9 @@ export class CogneeClient {
 
   public async healthCheck(force = false): Promise<CogneeHealth> {
     const now = Date.now();
-    if (!force && this.liveAvailable !== null && now - this.lastHealthCheck < 30_000) {
+    // Positive health cached 30s; negative health cached 3s so Cognee 1.6.11 startup recovers quickly
+    const cacheTtlMs = this.liveAvailable ? 30_000 : 3_000;
+    if (!force && this.liveAvailable !== null && now - this.lastHealthCheck < cacheTtlMs) {
       return {
         reachable: this.liveAvailable,
         mode: this.liveAvailable ? 'cognee_rest' : 'local_hybrid_fallback',
@@ -135,13 +148,39 @@ export class CogneeClient {
     };
   }
 
-  private getUserAuthHeaders(user: User): Record<string, string> {
+  /**
+   * Resolves live Cognee Bearer headers for a user.
+   * Uses the decrypted stored token if it is a real JWT; otherwise caches a live login token.
+   */
+  public async resolveUserAuthHeaders(user: User, fallbackPassword?: string): Promise<Record<string, string>> {
     try {
-      const token = decryptSecret(user.encryptedCogneeToken);
-      return { Authorization: `Bearer ${token}` };
+      const decrypted = decryptSecret(user.encryptedCogneeToken);
+      if (decrypted && !decrypted.startsWith('cognee-demo-token-') && decrypted.includes('.')) {
+        return { Authorization: `Bearer ${decrypted}` };
+      }
     } catch {
-      return {};
+      // Fall through to cached or fresh login
     }
+
+    const cached = this.userTokenCache.get(user.email);
+    if (cached) {
+      return { Authorization: `Bearer ${cached}` };
+    }
+
+    const pwd = fallbackPassword || process.env.COGNEE_DEMO_PASSWORD || 'EchoHiveDemo!2026';
+    const loggedIn = await this.loginUser(user.email, pwd);
+    if (loggedIn) {
+      this.userTokenCache.set(user.email, loggedIn);
+      return { Authorization: `Bearer ${loggedIn}` };
+    }
+
+    try {
+      const decrypted = decryptSecret(user.encryptedCogneeToken);
+      if (decrypted) return { Authorization: `Bearer ${decrypted}` };
+    } catch {
+      // No auth header available
+    }
+    return {};
   }
 
   public async createUser(email: string, password: string): Promise<{ ok: boolean; userId?: string }> {
@@ -184,6 +223,10 @@ export class CogneeClient {
     });
     if (!res.ok) return null;
     const body = (await res.json()) as { id?: string };
+    if (body.id) {
+      this.datasetUuidByName.set(name, body.id);
+      this.datasetNameByUuid.set(body.id, name);
+    }
     return body.id ?? null;
   }
 
@@ -194,7 +237,30 @@ export class CogneeClient {
       headers: { Authorization: `Bearer ${bearerToken}` },
     });
     if (!res.ok) return [];
-    return (await res.json()) as Array<{ id: string; name: string }>;
+    const items = (await res.json()) as Array<{ id: string; name: string }>;
+    for (const item of items) {
+      if (item.id && item.name) {
+        this.datasetUuidByName.set(item.name, item.id);
+        this.datasetNameByUuid.set(item.id, item.name);
+      }
+    }
+    return items;
+  }
+
+  /**
+   * Resolves logical dataset names (e.g. ds-project-atlas) into Cognee 1.6.11 dataset UUIDs.
+   */
+  public async resolveDatasetUuids(datasetNames: string[], bearerToken?: string): Promise<string[]> {
+    const missing = datasetNames.filter((name) => !this.datasetUuidByName.has(name));
+    if (missing.length > 0 && bearerToken) {
+      await this.listDatasets(bearerToken);
+    }
+    const resolved: string[] = [];
+    for (const name of datasetNames) {
+      const uuid = this.datasetUuidByName.get(name);
+      if (uuid) resolved.push(uuid);
+    }
+    return resolved;
   }
 
   public async grantPermission(
@@ -220,6 +286,165 @@ export class CogneeClient {
   }
 
   /**
+   * Matches a raw Cognee search result row back to an ACL-approved SourceDocument.
+   * Never matches outside `accessibleDocs`.
+   */
+  public matchCogneeRowToDoc(
+    row: CogneeRawSearchRow,
+    accessibleDocs: SourceDocument[],
+  ): SourceDocument | undefined {
+    const rowText = (row.text || row.content || '').trim();
+    const resolvedDatasetName =
+      row.dataset_name || (row.dataset_id ? this.datasetNameByUuid.get(row.dataset_id) : undefined);
+
+    if (row.document_id) {
+      const byId = accessibleDocs.find((d) => d.id === row.document_id);
+      if (byId) return byId;
+    }
+
+    const candidates = resolvedDatasetName
+      ? accessibleDocs.filter((d) => d.datasetId === resolvedDatasetName)
+      : accessibleDocs;
+
+    if (candidates.length === 1) return candidates[0];
+    if (candidates.length === 0) return undefined;
+
+    const rowTokens = new Set(tokenize(rowText));
+    if (rowTokens.size === 0) return resolvedDatasetName ? candidates[0] : undefined;
+
+    let bestDoc: SourceDocument | undefined;
+    let bestOverlap = 0;
+    for (const doc of candidates) {
+      const docTokens = tokenize(`${doc.title} ${doc.content}`);
+      let overlap = 0;
+      for (const t of docTokens) {
+        if (rowTokens.has(t)) overlap++;
+      }
+      if (overlap > bestOverlap) {
+        bestOverlap = overlap;
+        bestDoc = doc;
+      }
+    }
+
+    if (bestDoc && (resolvedDatasetName || bestOverlap >= 2)) {
+      return bestDoc;
+    }
+    return resolvedDatasetName ? candidates[0] : undefined;
+  }
+
+  /**
+   * Idempotently provisions Cognee datasets, principals, role-based dataset grants,
+   * and syncs initial documents for cognee/cognee:1.6.11 startup ordering.
+   */
+  public async provisionAndSyncCorpus(params: {
+    projects: Project[];
+    users: User[];
+    documents: SourceDocument[];
+    demoPassword?: string;
+  }): Promise<{
+    ok: boolean;
+    reachable: boolean;
+    provisionedDatasets: number;
+    provisionedUsers: number;
+    syncedDocuments: number;
+  }> {
+    const health = await this.healthCheck(true);
+    if (!health.reachable) {
+      return {
+        ok: false,
+        reachable: false,
+        provisionedDatasets: 0,
+        provisionedUsers: 0,
+        syncedDocuments: 0,
+      };
+    }
+
+    const demoPassword = params.demoPassword || process.env.COGNEE_DEMO_PASSWORD || 'EchoHiveDemo!2026';
+    const adminEmail = process.env.COGNEE_ADMIN_EMAIL || 'admin@meridian-labs.io';
+    const adminPass = process.env.COGNEE_ADMIN_PASSWORD || demoPassword;
+
+    await this.createUser(adminEmail, adminPass);
+    const adminToken = await this.loginUser(adminEmail, adminPass);
+    if (!adminToken) {
+      return {
+        ok: false,
+        reachable: true,
+        provisionedDatasets: 0,
+        provisionedUsers: 0,
+        syncedDocuments: 0,
+      };
+    }
+    this.userTokenCache.set(adminEmail, adminToken);
+
+    const existing = await this.listDatasets(adminToken);
+    const datasetMap = new Map(existing.map((d) => [d.name, d.id]));
+    const desiredDatasets = [
+      'ds-org-public',
+      ...params.projects.flatMap((p) => [p.datasetId, p.restrictedDatasetId]),
+    ];
+
+    let provisionedDatasets = 0;
+    for (const dsName of desiredDatasets) {
+      if (!datasetMap.has(dsName)) {
+        const id = await this.createDataset(dsName, adminToken);
+        if (id) {
+          datasetMap.set(dsName, id);
+          provisionedDatasets++;
+        }
+      }
+    }
+
+    let provisionedUsers = 0;
+    for (const u of params.users) {
+      const reg = await this.createUser(u.email, demoPassword);
+      const principalId = reg.userId || u.cogneePrincipalId;
+      const readIds: string[] = [];
+      const writeIds: string[] = [];
+
+      const pubId = datasetMap.get('ds-org-public');
+      if (pubId) readIds.push(pubId);
+
+      for (const proj of params.projects) {
+        const isMember = u.role === 'admin' || u.projectIds.includes(proj.id);
+        if (!isMember) continue;
+        const stdId = datasetMap.get(proj.datasetId);
+        const restId = datasetMap.get(proj.restrictedDatasetId);
+        if (stdId) {
+          readIds.push(stdId);
+          if (u.role !== 'viewer') writeIds.push(stdId);
+        }
+        if (restId && (u.role === 'admin' || u.role === 'manager')) {
+          readIds.push(restId);
+          writeIds.push(restId);
+        }
+      }
+
+      if (readIds.length > 0) await this.grantPermission(principalId, 'read', readIds, adminToken);
+      if (writeIds.length > 0) await this.grantPermission(principalId, 'write', writeIds, adminToken);
+      provisionedUsers++;
+    }
+
+    const adminUser = params.users.find((u) => u.role === 'admin') || params.users[0];
+    let syncedDocuments = 0;
+    if (adminUser) {
+      for (const doc of params.documents) {
+        const res = await this.ingestDocument(adminUser, doc);
+        if (res.backend === 'cognee_rest' && res.indexed) {
+          syncedDocuments++;
+        }
+      }
+    }
+
+    return {
+      ok: true,
+      reachable: true,
+      provisionedDatasets,
+      provisionedUsers,
+      syncedDocuments,
+    };
+  }
+
+  /**
    * Ingest a document into a dataset AS the authenticated user via /api/v1/add + /api/v1/cognify.
    */
   public async ingestDocument(
@@ -229,7 +454,8 @@ export class CogneeClient {
     const health = await this.healthCheck();
     if (health.reachable) {
       try {
-        const headers = this.getUserAuthHeaders(user);
+        const headers = await this.resolveUserAuthHeaders(user);
+        const bearerToken = headers.Authorization?.replace(/^Bearer\s+/i, '');
         const form = new FormData();
         form.append('datasetName', doc.datasetId);
         form.append(
@@ -244,10 +470,15 @@ export class CogneeClient {
           body: form,
         });
         if (addRes.ok) {
+          const datasetUuids = await this.resolveDatasetUuids([doc.datasetId], bearerToken);
           await fetch(`${this.baseUrl}/api/v1/cognify`, {
             method: 'POST',
             headers: { ...headers, 'Content-Type': 'application/json' },
-            body: JSON.stringify({ datasets: [doc.datasetId] }),
+            body: JSON.stringify(
+              datasetUuids.length > 0
+                ? { dataset_ids: datasetUuids, datasets: [doc.datasetId] }
+                : { datasets: [doc.datasetId] },
+            ),
           });
           return { backend: 'cognee_rest', indexed: true };
         }
@@ -295,40 +526,48 @@ export class CogneeClient {
     const health = await this.healthCheck();
     if (health.reachable && accessibleDocs.length > 0) {
       try {
+        const headers = await this.resolveUserAuthHeaders(params.user);
+        const bearerToken = headers.Authorization?.replace(/^Bearer\s+/i, '');
         const permittedDatasets = Array.from(new Set(accessibleDocs.map((d) => d.datasetId)));
+        const datasetUuids = await this.resolveDatasetUuids(permittedDatasets, bearerToken);
+
         const res = await fetch(`${this.baseUrl}/api/v1/search`, {
           method: 'POST',
           headers: {
-            ...this.getUserAuthHeaders(params.user),
+            ...headers,
             'Content-Type': 'application/json',
           },
           body: JSON.stringify({
             query: params.query,
             search_type: 'CHUNKS',
             datasets: permittedDatasets,
+            ...(datasetUuids.length > 0 ? { dataset_ids: datasetUuids } : {}),
             top_k: topK,
           }),
         });
         if (res.ok) {
-          const rows = (await res.json()) as Array<{ text?: string; score?: number; dataset_name?: string }>;
+          const rows = (await res.json()) as CogneeRawSearchRow[];
           if (Array.isArray(rows) && rows.length > 0) {
-            const docByDataset = new Map(accessibleDocs.map((d) => [d.datasetId, d]));
-            const liveHits: CogneeSearchHit[] = rows
-              .filter((r) => r.text && r.dataset_name && docByDataset.has(r.dataset_name))
-              .slice(0, topK)
-              .map((r) => {
-                const doc = docByDataset.get(r.dataset_name!)!;
-                return {
-                  docId: doc.id,
-                  docTitle: doc.title,
-                  uri: doc.uri,
-                  projectId: doc.projectId,
-                  datasetId: doc.datasetId,
-                  span: r.text!.slice(0, 360),
-                  score: r.score ?? 0.8,
-                  backend: 'cognee_rest',
-                };
+            const liveHits: CogneeSearchHit[] = [];
+            const seenDocIds = new Set<string>();
+            for (const row of rows) {
+              const spanText = (row.text || row.content || '').trim();
+              if (!spanText) continue;
+              const doc = this.matchCogneeRowToDoc(row, accessibleDocs);
+              if (!doc || seenDocIds.has(doc.id)) continue;
+              seenDocIds.add(doc.id);
+              liveHits.push({
+                docId: doc.id,
+                docTitle: doc.title,
+                uri: doc.uri,
+                projectId: doc.projectId,
+                datasetId: doc.datasetId,
+                span: spanText.slice(0, 360),
+                score: Math.min(0.99, Math.max(0.2, Number(row.score ?? 0.8))),
+                backend: 'cognee_rest',
               });
+              if (liveHits.length >= topK) break;
+            }
             if (liveHits.length > 0) {
               return { hits: liveHits, deniedCount };
             }

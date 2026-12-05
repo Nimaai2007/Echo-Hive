@@ -1,7 +1,7 @@
 # ==============================================================================
 # Echo Hive — Production & Local Full-Stack Compose
-# Services: UI (port 3000), API (port 8080), Worker, Postgres (pgvector),
-#           and official pinned Cognee service (cognee/cognee:1.6.11, port 8000 internal only)
+# Services: UI (port 3000), API (host port API_PORT:-8081 -> 8080), Worker,
+#           Postgres (pgvector/pgvector:pg16), and pinned Cognee (1.6.11)
 # ==============================================================================
 services:
   postgres:
@@ -23,7 +23,7 @@ services:
       retries: 5
 
   # Official Cognee service — pinned version tag (no floating :latest/:main),
-  # NOT exposed to host/public network (reachable only by API and worker).
+  # NOT exposed to host/public ports (egress enabled for LLM/embedding downloads).
   cognee:
     image: cognee/cognee:1.6.11
     restart: unless-stopped
@@ -45,11 +45,12 @@ services:
       - ./ontology/echo_hive.ttl:/ontologies/echo_hive.ttl:ro
     networks:
       - backend_internal
+      - egress_net
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
       interval: 15s
       timeout: 5s
-      retries: 5
+      retries: 8
 
   api:
     build:
@@ -62,19 +63,27 @@ services:
       PORT: "8080"
       NODE_ENV: "production"
       COGNEE_BASE_URL: "http://cognee:8000"
+      COGNEE_AUTO_SEED: ${COGNEE_AUTO_SEED:-true}
       DATABASE_URL: "postgresql://${POSTGRES_USER:-echohive}:${POSTGRES_PASSWORD:-change_me_in_env}@postgres:5432/${POSTGRES_DB:-echohive}"
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-}
+      GEMINI_MODEL_EXTRACT: ${GEMINI_MODEL_EXTRACT:-}
+      GEMINI_MODEL_JUDGE: ${GEMINI_MODEL_JUDGE:-}
+      GEMINI_MODEL_ANSWER: ${GEMINI_MODEL_ANSWER:-}
+      GEMINI_EMBEDDING_MODEL: ${GEMINI_EMBEDDING_MODEL:-}
     ports:
-      - "8080:8080"
+      - "${API_PORT:-8081}:8080"
     volumes:
       - raw_uploads:/app/uploads
     depends_on:
       postgres:
         condition: service_healthy
       cognee:
-        condition: service_started
+        condition: service_healthy
     networks:
       - backend_internal
       - frontend_public
+      - egress_net
 
   worker:
     build:
@@ -103,9 +112,10 @@ services:
     environment:
       PORT: "3000"
       NODE_ENV: "production"
+      API_UPSTREAM_URL: "http://api:8080"
       COGNEE_BASE_URL: "http://cognee:8000"
     ports:
-      - "3000:3000"
+      - "${PORT:-3000}:3000"
     depends_on:
       - api
     networks:
@@ -121,3 +131,4 @@ networks:
   backend_internal:
     internal: true
   frontend_public:
+  egress_net:

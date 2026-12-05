@@ -30,6 +30,80 @@ declare global {
 }
 
 const app = express();
+
+// Optional /api reverse proxy when UI container forwards to a dedicated API upstream
+const RAW_API_UPSTREAM = (process.env.API_UPSTREAM_URL || '').trim();
+let validatedUpstreamBase: string | null = null;
+if (RAW_API_UPSTREAM) {
+  try {
+    const parsed = new URL(RAW_API_UPSTREAM);
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+      validatedUpstreamBase = parsed.origin + parsed.pathname.replace(/\/+$/, '');
+    } else {
+      console.warn(`[proxy] Ignoring API_UPSTREAM_URL with unsupported protocol: ${parsed.protocol}`);
+    }
+  } catch {
+    console.warn(`[proxy] Ignoring invalid API_UPSTREAM_URL: ${RAW_API_UPSTREAM}`);
+  }
+}
+
+const STRIPPED_PROXY_HEADERS = new Set([
+  'connection',
+  'keep-alive',
+  'proxy-authenticate',
+  'proxy-authorization',
+  'te',
+  'trailers',
+  'transfer-encoding',
+  'upgrade',
+  'host',
+  'expect',
+]);
+
+if (validatedUpstreamBase) {
+  app.use('/api', async (req, res) => {
+    try {
+      const targetUrl = `${validatedUpstreamBase}${req.originalUrl}`;
+      const forwardHeaders: Record<string, string> = {};
+      for (const [key, val] of Object.entries(req.headers)) {
+        if (val === undefined) continue;
+        if (STRIPPED_PROXY_HEADERS.has(key.toLowerCase())) continue;
+        forwardHeaders[key] = Array.isArray(val) ? val.join(', ') : val;
+      }
+
+      const hasBody = !['GET', 'HEAD'].includes(req.method.toUpperCase());
+      let bodyBuffer: Buffer | undefined;
+      if (hasBody) {
+        const chunks: Buffer[] = [];
+        for await (const chunk of req) {
+          chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+        }
+        bodyBuffer = Buffer.concat(chunks);
+      }
+
+      const upstreamRes = await fetch(targetUrl, {
+        method: req.method,
+        headers: forwardHeaders,
+        body: bodyBuffer && bodyBuffer.length > 0 ? new Uint8Array(bodyBuffer) : undefined,
+      });
+
+      res.status(upstreamRes.status);
+      upstreamRes.headers.forEach((value, key) => {
+        if (!STRIPPED_PROXY_HEADERS.has(key.toLowerCase())) {
+          res.setHeader(key, value);
+        }
+      });
+
+      const responseBytes = Buffer.from(await upstreamRes.arrayBuffer());
+      res.send(responseBytes);
+    } catch (err) {
+      res.status(502).json({
+        error: `Upstream API proxy error: ${err instanceof Error ? err.message : 'Bad Gateway'}`,
+      });
+    }
+  });
+}
+
 app.use(express.json({ limit: '2mb' }));
 
 const upload = multer({
@@ -68,12 +142,16 @@ function requireAuth(req: Request, res: Response, next: NextFunction): void {
 // ============================================================================
 
 app.get('/api/health', async (_req, res) => {
-  const cognee = await cogneeClient.healthCheck();
+  const [cognee, database] = await Promise.all([
+    cogneeClient.healthCheck(),
+    engine.getDatabaseStatus(),
+  ]);
   const llm = llmClient.getProviderStatus();
   const stt = sttClient.getStatus();
   res.json({
     ok: true,
     service: 'echo-hive-api',
+    database,
     cognee,
     llm,
     stt,
@@ -559,11 +637,15 @@ app.get('/api/admin/overview', requireAuth, async (req, res) => {
     res.status(403).json({ error: 'Admin role required.' });
     return;
   }
-  const cognee = await cogneeClient.healthCheck();
+  const [cognee, database] = await Promise.all([
+    cogneeClient.healthCheck(),
+    engine.getDatabaseStatus(),
+  ]);
   res.json({
     users: engine.users.map((u) => engine.toPublicUser(u)),
     projects: engine.projects,
     auditLogs: engine.auditLogs.slice(0, 100),
+    database,
     llmStatus: llmClient.getProviderStatus(),
     sttStatus: sttClient.getStatus(),
     cognee,
@@ -588,6 +670,21 @@ async function startServer() {
   const PORT = Number(process.env.PORT || 3000);
   const isProd = process.env.NODE_ENV === 'production';
 
+  if (!validatedUpstreamBase) {
+    await engine.initPersistence();
+    if (process.env.COGNEE_AUTO_SEED === 'true') {
+      void cogneeClient
+        .provisionAndSyncCorpus({
+          projects: engine.projects,
+          users: engine.users,
+          documents: engine.documents,
+        })
+        .catch((err) => {
+          console.warn('[cognee] Auto-seed skipped:', err instanceof Error ? err.message : String(err));
+        });
+    }
+  }
+
   if (!isProd) {
     const vite = await createViteServer({
       server: { middlewareMode: true },
@@ -608,7 +705,11 @@ async function startServer() {
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`[Echo Hive] Server running on http://0.0.0.0:${PORT}`);
+    console.log(
+      `[Echo Hive] Server running on http://0.0.0.0:${PORT}${
+        validatedUpstreamBase ? ` (proxying /api -> ${validatedUpstreamBase})` : ''
+      }`,
+    );
   });
 }
 

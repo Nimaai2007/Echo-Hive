@@ -1,7 +1,16 @@
+import { GoogleGenAI } from '@google/genai';
 import { sha256 } from './security';
 import type { Citation, EvolutionAction, MemoryUnit, MemoryUnitType } from '../shared/types';
 
+export const EMBEDDING_DIMENSIONS = 384;
+export const EMBEDDING_MAX_CHARS = 6000;
+
 export interface LlmConfig {
+  geminiApiKey: string;
+  geminiModelExtract: string;
+  geminiModelJudge: string;
+  geminiModelAnswer: string;
+  geminiEmbeddingModel: string;
   baseUrl: string;
   apiKey: string;
   modelExtract: string;
@@ -11,14 +20,16 @@ export interface LlmConfig {
   maxRetries: number;
 }
 
+export type ActiveLlmProvider = 'gemini_live' | 'adaption_live' | 'deterministic_fallback';
+
 export interface TokenUsageRecord {
   timestamp: string;
-  task: 'extract' | 'evolution' | 'judge_echo' | 'rewrite' | 'answer' | 'verify';
+  task: 'extract' | 'evolution' | 'judge_echo' | 'rewrite' | 'formulate' | 'answer' | 'embed' | 'verify';
   model: string;
   promptTokens: number;
   completionTokens: number;
   cached: boolean;
-  provider: 'adaption_live' | 'deterministic_fallback';
+  provider: ActiveLlmProvider;
 }
 
 export interface ExtractedUnitProposal {
@@ -48,6 +59,17 @@ export interface EchoJudgmentProposal {
   whyThisMatters: string;
 }
 
+export interface FormulatedSearchQuery {
+  rewrittenQuery: string;
+  searchTerms: string[];
+}
+
+export interface EmbeddingResult {
+  vector: number[];
+  model: string;
+  provider: 'gemini_live' | 'deterministic_fallback';
+}
+
 export class LlmQuotaOrRateLimitError extends Error {
   constructor(message: string, public readonly statusCode: number) {
     super(message);
@@ -55,8 +77,19 @@ export class LlmQuotaOrRateLimitError extends Error {
   }
 }
 
+const DEFAULT_GEMINI_TEXT_MODEL = 'gemini-4-hydrogen';
+const FALLBACK_GEMINI_TEXT_CANDIDATES = ['gemini-4-hydrogen', 'gemini-3.1-flash-lite'];
+const DEFAULT_GEMINI_EMBEDDING_MODEL = 'gemini-embedding-2';
+const FALLBACK_GEMINI_EMBEDDING_CANDIDATES = ['gemini-embedding-2', 'gemini-embedding-001'];
+
 function loadConfig(): LlmConfig {
+  const defaultGemini = (process.env.GEMINI_MODEL || DEFAULT_GEMINI_TEXT_MODEL).trim();
   return {
+    geminiApiKey: (process.env.GEMINI_API_KEY || '').trim(),
+    geminiModelExtract: (process.env.GEMINI_MODEL_EXTRACT || defaultGemini).trim(),
+    geminiModelJudge: (process.env.GEMINI_MODEL_JUDGE || defaultGemini).trim(),
+    geminiModelAnswer: (process.env.GEMINI_MODEL_ANSWER || defaultGemini).trim(),
+    geminiEmbeddingModel: (process.env.GEMINI_EMBEDDING_MODEL || DEFAULT_GEMINI_EMBEDDING_MODEL).trim(),
     baseUrl: (process.env.LLM_BASE_URL || 'https://api.prod.adaptionlabs.ai/api/v1').replace(/\/+$/, ''),
     apiKey: (process.env.LLM_API_KEY || '').trim(),
     modelExtract: (process.env.LLM_MODEL_EXTRACT || '').trim(),
@@ -67,64 +100,312 @@ function loadConfig(): LlmConfig {
   };
 }
 
+function dedupeModels(primary: string, fallbacks: string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const m of [primary, ...fallbacks]) {
+    const clean = m.trim();
+    if (clean && !seen.has(clean)) {
+      seen.add(clean);
+      out.push(clean);
+    }
+  }
+  return out;
+}
+
+function extractErrorStatus(err: unknown): number | null {
+  if (!err || typeof err !== 'object') return null;
+  const obj = err as Record<string, unknown>;
+  const direct = Number(obj.status ?? obj.statusCode ?? obj.code);
+  if (Number.isFinite(direct) && direct >= 400 && direct < 600) return direct;
+  const msg = String(obj.message || '');
+  const match = msg.match(/\b(402|404|429|500|502|503)\b/);
+  return match ? Number(match[1]) : null;
+}
+
+function normalizeVector(raw: number[], dim = EMBEDDING_DIMENSIONS): number[] {
+  const vec = new Array<number>(dim).fill(0);
+  const limit = Math.min(raw.length, dim);
+  let normSq = 0;
+  for (let i = 0; i < limit; i++) {
+    const v = Number.isFinite(raw[i]) ? raw[i] : 0;
+    vec[i] = v;
+    normSq += v * v;
+  }
+  const norm = Math.sqrt(normSq);
+  if (norm > 1e-12) {
+    for (let i = 0; i < dim; i++) {
+      vec[i] = Number((vec[i] / norm).toFixed(6));
+    }
+  }
+  return vec;
+}
+
 /**
- * Single provider-agnostic OpenAI-compatible LLM client.
- * Configured for Adaption (docs.adaptionlabs.ai) via env vars with:
- * - timeouts + exponential backoff retries
- * - strict JSON-schema validation of structured outputs
- * - low reasoning effort for extraction
- * - token/credit usage logging (keys never logged)
- * - content-hash response caching
- * - explicit 402/429 quota/rate-limit error handling
- * - deterministic local fallback when LLM_API_KEY is not configured
+ * Deterministic 384-dimensional local L2-normalized signed feature-hashing embedding.
+ * Slices input at 6,000 characters to match single-document embedding bounds.
+ */
+export function computeLocalEmbedding(text: string): number[] {
+  const sliced = text.slice(0, EMBEDDING_MAX_CHARS).toLowerCase();
+  const tokens = sliced
+    .replace(/[^a-z0-9+#._-]/g, ' ')
+    .split(/\s+/)
+    .filter((t) => t.length >= 2);
+
+  const vec = new Array<number>(EMBEDDING_DIMENSIONS).fill(0);
+  if (tokens.length === 0) return vec;
+
+  const hashFeature = (feat: string, weight: number) => {
+    let h1 = 2166136261;
+    let h2 = 16777619;
+    for (let i = 0; i < feat.length; i++) {
+      const c = feat.charCodeAt(i);
+      h1 = Math.imul(h1 ^ c, 16777619);
+      h2 = Math.imul(h2 ^ (c + 31), 2654435761);
+    }
+    const idx = Math.abs(h1) % EMBEDDING_DIMENSIONS;
+    const sign = (h2 & 1) === 0 ? 1 : -1;
+    vec[idx] += sign * weight;
+  };
+
+  for (let i = 0; i < tokens.length; i++) {
+    hashFeature(tokens[i], 1.0);
+    if (tokens[i].length >= 6) {
+      hashFeature(`stem:${tokens[i].slice(0, 6)}`, 0.45);
+    }
+    if (i + 1 < tokens.length) {
+      hashFeature(`${tokens[i]}_${tokens[i + 1]}`, 0.65);
+    }
+  }
+
+  return normalizeVector(vec, EMBEDDING_DIMENSIONS);
+}
+
+const QUERY_STOPWORDS = new Set([
+  'the', 'and', 'for', 'with', 'that', 'this', 'from', 'are', 'was', 'were',
+  'what', 'when', 'where', 'which', 'about', 'into', 'have', 'has', 'had',
+  'did', 'does', 'how', 'why', 'our', 'your', 'their', 'all', 'can', 'will',
+  'not', 'but', 'any', 'some', 'more', 'than', 'then', 'also', 'been', 'being',
+  'should', 'would', 'could', 'there', 'here', 'they', 'them', 'details',
+  'tell', 'show', 'give', 'explain', 'please', 'currently', 'project', 'document',
+]);
+
+function extractFallbackTerms(text: string): string[] {
+  const seen = new Set<string>();
+  const terms: string[] = [];
+  const raw = text
+    .toLowerCase()
+    .replace(/[^a-z0-9+#._-]/g, ' ')
+    .split(/\s+/)
+    .filter((w) => w.length >= 3 && !QUERY_STOPWORDS.has(w));
+  for (const w of raw) {
+    if (!seen.has(w)) {
+      seen.add(w);
+      terms.push(w);
+      if (terms.length >= 6) break;
+    }
+  }
+  return terms;
+}
+
+/**
+ * Dual-provider LLM & Embedding client:
+ * 1. Native Google Gemini (@google/genai) when GEMINI_API_KEY is configured
+ * 2. OpenAI-compatible / Adaption fallback when LLM_API_KEY + model are configured
+ * 3. Deterministic local fallback when offline/unkeyed
  */
 export class LlmClient {
   private cache = new Map<string, string>();
+  private embeddingCache = new Map<string, EmbeddingResult>();
+  private geminiClientCache: { apiKey: string; client: GoogleGenAI } | null = null;
   public usageLog: TokenUsageRecord[] = [];
 
-  public isLiveConfigured(): boolean {
+  private getGeminiClient(apiKey: string): GoogleGenAI {
+    if (this.geminiClientCache && this.geminiClientCache.apiKey === apiKey) {
+      return this.geminiClientCache.client;
+    }
+    const client = new GoogleGenAI({
+      apiKey,
+      httpOptions: {
+        headers: {
+          'User-Agent': 'aistudio-build',
+        },
+      },
+    });
+    this.geminiClientCache = { apiKey, client };
+    return client;
+  }
+
+  public getActiveProvider(): ActiveLlmProvider {
     const cfg = loadConfig();
-    return Boolean(cfg.apiKey && (cfg.modelExtract || cfg.modelJudge || cfg.modelAnswer));
+    if (cfg.geminiApiKey) return 'gemini_live';
+    if (cfg.apiKey && (cfg.modelExtract || cfg.modelJudge || cfg.modelAnswer)) {
+      return 'adaption_live';
+    }
+    return 'deterministic_fallback';
+  }
+
+  public isLiveConfigured(): boolean {
+    return this.getActiveProvider() !== 'deterministic_fallback';
+  }
+
+  public getActiveEmbeddingModel(): string {
+    const cfg = loadConfig();
+    return cfg.geminiApiKey ? cfg.geminiEmbeddingModel : 'local-hash-384';
   }
 
   public getProviderStatus(): {
     mode: 'live' | 'fallback';
+    provider: ActiveLlmProvider;
+    providerLabel: string;
     baseUrl: string;
-    configuredModels: { extract: string; judge: string; answer: string };
+    configuredModels: { extract: string; judge: string; answer: string; embedding: string };
     totalCalls: number;
     cacheHits: number;
   } {
     const cfg = loadConfig();
+    const provider = this.getActiveProvider();
+
+    if (provider === 'gemini_live') {
+      return {
+        mode: 'live',
+        provider,
+        providerLabel: 'Google Gemini (@google/genai)',
+        baseUrl: 'generativelanguage.googleapis.com',
+        configuredModels: {
+          extract: cfg.geminiModelExtract,
+          judge: cfg.geminiModelJudge,
+          answer: cfg.geminiModelAnswer,
+          embedding: cfg.geminiEmbeddingModel,
+        },
+        totalCalls: this.usageLog.length,
+        cacheHits: this.usageLog.filter((u) => u.cached).length,
+      };
+    }
+
+    if (provider === 'adaption_live') {
+      return {
+        mode: 'live',
+        provider,
+        providerLabel: 'OpenAI-Compatible (Adaption)',
+        baseUrl: cfg.baseUrl,
+        configuredModels: {
+          extract: cfg.modelExtract || '(unset)',
+          judge: cfg.modelJudge || '(unset)',
+          answer: cfg.modelAnswer || '(unset)',
+          embedding: 'local-hash-384',
+        },
+        totalCalls: this.usageLog.length,
+        cacheHits: this.usageLog.filter((u) => u.cached).length,
+      };
+    }
+
     return {
-      mode: this.isLiveConfigured() ? 'live' : 'fallback',
+      mode: 'fallback',
+      provider,
+      providerLabel: 'Deterministic Local Fallback',
       baseUrl: cfg.baseUrl,
       configuredModels: {
-        extract: cfg.modelExtract || '(env unset — fallback)',
-        judge: cfg.modelJudge || '(env unset — fallback)',
-        answer: cfg.modelAnswer || '(env unset — fallback)',
+        extract: 'deterministic-extractor',
+        judge: 'deterministic-judge',
+        answer: 'deterministic-grounded-synthesizer',
+        embedding: 'local-hash-384',
       },
       totalCalls: this.usageLog.length,
       cacheHits: this.usageLog.filter((u) => u.cached).length,
     };
   }
 
-  private async callChatCompletion(params: {
+  // --- Embeddings (384-dim Gemini or deterministic local hash) ---
+
+  public async embedText(text: string): Promise<EmbeddingResult> {
+    const sliced = text.slice(0, EMBEDDING_MAX_CHARS);
+    const cfg = loadConfig();
+    const activeModel = cfg.geminiApiKey ? cfg.geminiEmbeddingModel : 'local-hash-384';
+    const cacheKey = sha256(`${activeModel}:${sliced}`);
+
+    const cached = this.embeddingCache.get(cacheKey);
+    if (cached) {
+      return cached;
+    }
+
+    if (cfg.geminiApiKey) {
+      const ai = this.getGeminiClient(cfg.geminiApiKey);
+      const candidates = dedupeModels(cfg.geminiEmbeddingModel, FALLBACK_GEMINI_EMBEDDING_CANDIDATES);
+
+      for (const candidateModel of candidates) {
+        try {
+          const response = await ai.models.embedContent({
+            model: candidateModel,
+            contents: sliced,
+            config: {
+              outputDimensionality: EMBEDDING_DIMENSIONS,
+            },
+          });
+
+          const rawValues = response.embeddings?.[0]?.values;
+          if (Array.isArray(rawValues) && rawValues.length > 0) {
+            const result: EmbeddingResult = {
+              vector: normalizeVector(rawValues, EMBEDDING_DIMENSIONS),
+              model: candidateModel,
+              provider: 'gemini_live',
+            };
+            this.embeddingCache.set(cacheKey, result);
+            this.usageLog.push({
+              timestamp: new Date().toISOString(),
+              task: 'embed',
+              model: candidateModel,
+              promptTokens: Math.ceil(sliced.length / 4),
+              completionTokens: 0,
+              cached: false,
+              provider: 'gemini_live',
+            });
+            return result;
+          }
+        } catch (err) {
+          const status = extractErrorStatus(err);
+          if (status === 402 || status === 429) {
+            throw new LlmQuotaOrRateLimitError(
+              `Gemini embedding quota or rate limit exceeded (HTTP ${status}).`,
+              status,
+            );
+          }
+          if (status === 404) {
+            continue;
+          }
+          console.warn(`[llm_client] Gemini embedContent failed for ${candidateModel}:`, String(err));
+          break;
+        }
+      }
+    }
+
+    const fallback: EmbeddingResult = {
+      vector: computeLocalEmbedding(sliced),
+      model: 'local-hash-384',
+      provider: 'deterministic_fallback',
+    };
+    this.embeddingCache.set(cacheKey, fallback);
+    return fallback;
+  }
+
+  // --- Unified Text Completion (Gemini -> OpenAI-compatible -> null fallback) ---
+
+  private async callGeminiCompletion(params: {
     task: TokenUsageRecord['task'];
-    model: string;
+    preferredModel: string;
     systemPrompt: string;
     userPrompt: string;
     jsonMode?: boolean;
-    lowReasoning?: boolean;
   }): Promise<string | null> {
     const cfg = loadConfig();
-    if (!cfg.apiKey || !params.model) {
-      return null;
-    }
+    if (!cfg.geminiApiKey) return null;
 
+    const candidates = dedupeModels(params.preferredModel, FALLBACK_GEMINI_TEXT_CANDIDATES);
     const cacheKey = sha256(
       JSON.stringify({
+        provider: 'gemini_live',
         task: params.task,
-        model: params.model,
+        model: candidates[0],
         system: params.systemPrompt,
         user: params.userPrompt,
         json: Boolean(params.jsonMode),
@@ -136,7 +417,118 @@ export class LlmClient {
       this.usageLog.push({
         timestamp: new Date().toISOString(),
         task: params.task,
-        model: params.model,
+        model: candidates[0],
+        promptTokens: 0,
+        completionTokens: 0,
+        cached: true,
+        provider: 'gemini_live',
+      });
+      return cached;
+    }
+
+    const ai = this.getGeminiClient(cfg.geminiApiKey);
+    let lastError: unknown = null;
+
+    for (const candidateModel of candidates) {
+      for (let attempt = 0; attempt < cfg.maxRetries; attempt++) {
+        try {
+          const config: Record<string, unknown> = {
+            systemInstruction: params.systemPrompt,
+          };
+          if (params.jsonMode) {
+            config.responseMimeType = 'application/json';
+          }
+
+          const response = await ai.models.generateContent({
+            model: candidateModel,
+            contents: params.userPrompt,
+            config,
+          });
+
+          const text = response.text?.trim();
+          if (!text) {
+            throw new Error('Empty response text from Gemini');
+          }
+
+          this.cache.set(cacheKey, text);
+          this.usageLog.push({
+            timestamp: new Date().toISOString(),
+            task: params.task,
+            model: candidateModel,
+            promptTokens: response.usageMetadata?.promptTokenCount ?? 0,
+            completionTokens: response.usageMetadata?.candidatesTokenCount ?? 0,
+            cached: false,
+            provider: 'gemini_live',
+          });
+          return text;
+        } catch (err) {
+          const status = extractErrorStatus(err);
+          if (status === 402 || status === 429) {
+            throw new LlmQuotaOrRateLimitError(
+              `Gemini API quota or rate limit exceeded (HTTP ${status}). Check your quota in Settings > Secrets.`,
+              status,
+            );
+          }
+          if (status === 404) {
+            lastError = err;
+            break; // Try next candidate model
+          }
+          lastError = err;
+          const backoffMs = Math.min(3000, 250 * 2 ** attempt);
+          await new Promise((r) => setTimeout(r, backoffMs));
+        }
+      }
+    }
+
+    console.warn(`[llm_client] Gemini completion failed after candidate fallback:`, String(lastError));
+    return null;
+  }
+
+  private async callChatCompletion(params: {
+    task: TokenUsageRecord['task'];
+    geminiModel: string;
+    adaptionModel: string;
+    systemPrompt: string;
+    userPrompt: string;
+    jsonMode?: boolean;
+    lowReasoning?: boolean;
+  }): Promise<string | null> {
+    const cfg = loadConfig();
+
+    // 1. Prefer Google Gemini (@google/genai) when GEMINI_API_KEY is configured
+    if (cfg.geminiApiKey) {
+      const geminiResult = await this.callGeminiCompletion({
+        task: params.task,
+        preferredModel: params.geminiModel,
+        systemPrompt: params.systemPrompt,
+        userPrompt: params.userPrompt,
+        jsonMode: params.jsonMode,
+      });
+      if (geminiResult) return geminiResult;
+    }
+
+    // 2. Fallback to OpenAI-compatible / Adaption endpoint if configured
+    if (!cfg.apiKey || !params.adaptionModel) {
+      return null;
+    }
+
+    const cacheKey = sha256(
+      JSON.stringify({
+        provider: 'adaption_live',
+        task: params.task,
+        model: params.adaptionModel,
+        system: params.systemPrompt,
+        user: params.userPrompt,
+        json: Boolean(params.jsonMode),
+      }),
+    );
+
+    const cached = this.cache.get(cacheKey);
+    if (cached) {
+      this.usageLog.push({
+        timestamp: new Date().toISOString(),
+        task: params.task,
+        model: params.adaptionModel,
         promptTokens: 0,
         completionTokens: 0,
         cached: true,
@@ -147,7 +539,7 @@ export class LlmClient {
 
     const url = `${cfg.baseUrl}/chat/completions`;
     const body: Record<string, unknown> = {
-      model: params.model,
+      model: params.adaptionModel,
       temperature: params.task === 'answer' ? 0.1 : 0,
       messages: [
         { role: 'system', content: params.systemPrompt },
@@ -180,7 +572,7 @@ export class LlmClient {
 
         if (res.status === 402 || res.status === 429) {
           throw new LlmQuotaOrRateLimitError(
-            `LLM provider credits exhausted or rate limit exceeded (HTTP ${res.status}). Check your Adaption quota.`,
+            `LLM provider credits exhausted or rate limit exceeded (HTTP ${res.status}). Check your provider quota.`,
             res.status,
           );
         }
@@ -202,7 +594,7 @@ export class LlmClient {
         this.usageLog.push({
           timestamp: new Date().toISOString(),
           task: params.task,
-          model: params.model,
+          model: params.adaptionModel,
           promptTokens: data.usage?.prompt_tokens ?? 0,
           completionTokens: data.usage?.completion_tokens ?? 0,
           cached: false,
@@ -306,7 +698,8 @@ export class LlmClient {
     const cfg = loadConfig();
     const liveRaw = await this.callChatCompletion({
       task: 'extract',
-      model: cfg.modelExtract,
+      geminiModel: cfg.geminiModelExtract,
+      adaptionModel: cfg.modelExtract,
       jsonMode: true,
       lowReasoning: true,
       systemPrompt:
@@ -324,7 +717,6 @@ export class LlmClient {
       }
     }
 
-    // Deterministic extraction fallback (supports multiple decisions/units per document)
     this.usageLog.push({
       timestamp: new Date().toISOString(),
       task: 'extract',
@@ -420,7 +812,6 @@ export class LlmClient {
     const normalized = content.replace(/\r\n/g, '\n').trim();
     const lines = normalized.split('\n');
 
-    // 1. Check for numbered or bulleted explicit items (e.g., "1. Decision: ...", "- Decided to ...")
     const explicitItemPattern =
       /^(?:\d+[.)]\s+|[-*•]\s+)(?:(?:decision|decided|deadline|solution|fix|mitigation|problem|issue|bug|action|event|policy|adr[-\s]?\w+)\s*\d*\s*[:—-]|.*\b(?:decided to|agreed to|we will|must |adopt |switch to |migrate |deprecate |standardize |supersedes |reverses |freeze |deadline )\b)/i;
 
@@ -454,7 +845,6 @@ export class LlmClient {
       return listItems.slice(0, 8);
     }
 
-    // 2. Check for multiple Markdown sections (## Decision 1 ..., ## Decision 2 ...)
     const sections: Array<{ heading: string; text: string }> = [];
     let curHeading: string | null = null;
     let curBody: string[] = [];
@@ -482,7 +872,6 @@ export class LlmClient {
       return substantiveSections.slice(0, 8);
     }
 
-    // 3. Check for multiple explicit decision/deadline sentences in prose transcripts
     const sentences = normalized
       .replace(/\s+/g, ' ')
       .split(/(?<=[.!?])\s+/)
@@ -550,7 +939,6 @@ export class LlmClient {
       }
     }
 
-    // Single-unit extraction for focused documents (ADRs, postmortems, commits)
     const sentences = content
       .replace(/\s+/g, ' ')
       .split(/(?<=[.!?])\s+/)
@@ -592,7 +980,8 @@ export class LlmClient {
 
     const liveRaw = await this.callChatCompletion({
       task: 'evolution',
-      model: cfg.modelJudge,
+      geminiModel: cfg.geminiModelJudge,
+      adaptionModel: cfg.modelJudge,
       jsonMode: true,
       lowReasoning: true,
       systemPrompt:
@@ -617,7 +1006,6 @@ export class LlmClient {
       }
     }
 
-    // Deterministic evolution analyzer
     const newText = `${newUnit.title} ${newUnit.summary} ${newUnit.sourceSpan}`.toLowerCase();
     const target = similarActiveUnits[0];
     const oldText = `${target.title} ${target.summary} ${target.sourceSpan}`.toLowerCase();
@@ -635,7 +1023,6 @@ export class LlmClient {
       };
     }
 
-    // Detect numeric/policy contradiction on same topic (e.g. TTL 5 min vs 60 min, or "must not" vs "must")
     const newNums = newText.match(/\b\d+\s*(minutes?|min|seconds?|s|days?|hours?|%)\b/g) || [];
     const oldNums = oldText.match(/\b\d+\s*(minutes?|min|seconds?|s|days?|hours?|%)\b/g) || [];
     const hasOpposingNumbers =
@@ -682,7 +1069,8 @@ export class LlmClient {
     const cfg = loadConfig();
     const liveRaw = await this.callChatCompletion({
       task: 'judge_echo',
-      model: cfg.modelJudge,
+      geminiModel: cfg.geminiModelJudge,
+      adaptionModel: cfg.modelJudge,
       jsonMode: true,
       lowReasoning: true,
       systemPrompt:
@@ -743,7 +1131,8 @@ export class LlmClient {
     const cfg = loadConfig();
     const live = await this.callChatCompletion({
       task: 'rewrite',
-      model: cfg.modelExtract,
+      geminiModel: cfg.geminiModelExtract,
+      adaptionModel: cfg.modelExtract,
       lowReasoning: true,
       systemPrompt:
         'Rewrite the follow-up question into a standalone search query using the prior question. Output ONLY the rewritten question.',
@@ -752,6 +1141,66 @@ export class LlmClient {
 
     if (live && live.length > 5 && live.length < 240) return live;
     return `${recentUserQuestions[recentUserQuestions.length - 1]} — ${query}`;
+  }
+
+  /**
+   * Rewrites follow-up questions into standalone database search queries and extracts
+   * up to 6 high-signal search terms scoped to the user's permitted projects.
+   */
+  public async formulateDatabaseSearchQuery(params: {
+    question: string;
+    recentUserQuestions: string[];
+    permittedProjects: string[];
+  }): Promise<FormulatedSearchQuery> {
+    const rewrittenFallback = await this.rewriteQueryWithHistory(
+      params.question,
+      params.recentUserQuestions,
+    );
+
+    const cfg = loadConfig();
+    if (cfg.geminiApiKey || (cfg.apiKey && cfg.modelExtract)) {
+      const liveRaw = await this.callChatCompletion({
+        task: 'formulate',
+        geminiModel: cfg.geminiModelExtract,
+        adaptionModel: cfg.modelExtract,
+        jsonMode: true,
+        lowReasoning: true,
+        systemPrompt:
+          'You formulate standalone database search queries for an organizational memory system. Return strict JSON: {"rewrittenQuery":"standalone question","searchTerms":["up to 6 concise keywords/identifiers"]}. Never invent project names outside the user permitted list.',
+        userPrompt: JSON.stringify({
+          question: params.question,
+          priorQuestion: params.recentUserQuestions[params.recentUserQuestions.length - 1] || null,
+          permittedProjects: params.permittedProjects,
+        }),
+      });
+
+      if (liveRaw) {
+        try {
+          const parsed = JSON.parse(liveRaw) as { rewrittenQuery?: unknown; searchTerms?: unknown };
+          const rq =
+            typeof parsed.rewrittenQuery === 'string' && parsed.rewrittenQuery.trim().length >= 3
+              ? parsed.rewrittenQuery.trim().slice(0, 260)
+              : rewrittenFallback;
+          const terms = Array.isArray(parsed.searchTerms)
+            ? parsed.searchTerms
+                .map((t) => String(t).trim())
+                .filter((t) => t.length >= 2)
+                .slice(0, 6)
+            : extractFallbackTerms(rq);
+          return {
+            rewrittenQuery: rq,
+            searchTerms: terms.length > 0 ? terms : extractFallbackTerms(rq),
+          };
+        } catch {
+          // Fall through cleanly
+        }
+      }
+    }
+
+    return {
+      rewrittenQuery: rewrittenFallback,
+      searchTerms: extractFallbackTerms(rewrittenFallback),
+    };
   }
 
   public async synthesizeCitedAnswer(params: {
@@ -764,6 +1213,7 @@ export class LlmClient {
       span: string;
       score: number;
     }>;
+    memoryNotes?: string[];
   }): Promise<{
     answer: string;
     citations: Citation[];
@@ -780,15 +1230,23 @@ export class LlmClient {
 
     const cfg = loadConfig();
     const topEvidence = params.evidence.slice(0, 4);
+    const notesBlock =
+      params.memoryNotes && params.memoryNotes.length > 0
+        ? `\n\nStructured Decision & Conflict Memory Notes (ACTIVE / SUPERSEDED / OPEN CONFLICT):\n${params.memoryNotes
+            .slice(0, 8)
+            .map((note) => `- ${note}`)
+            .join('\n')}`
+        : '';
 
     const liveAnswer = await this.callChatCompletion({
       task: 'answer',
-      model: cfg.modelAnswer,
+      geminiModel: cfg.geminiModelAnswer,
+      adaptionModel: cfg.modelAnswer,
       systemPrompt:
-        'You are Echo Hive, an organizational memory assistant. Answer ONLY from the provided evidence spans. Cite every factual claim inline as [1], [2], etc. matching the evidence index. If the evidence does not directly answer the question, respond strictly with "Not enough evidence."',
+        'You are Echo Hive, an organizational memory assistant. Answer ONLY from the provided evidence spans and structured memory notes. Explicitly note when a decision has been SUPERSEDED or is flagged in an OPEN CONFLICT when shown in the records. Cite factual claims inline as [1], [2], etc. matching the evidence index. If the evidence does not directly answer the question, respond strictly with "Not enough evidence."',
       userPrompt: `Question: ${params.question}\n\nEvidence:\n${topEvidence
         .map((e, i) => `[${i + 1}] ${e.docTitle} (${e.projectId}): ${e.span}`)
-        .join('\n\n')}`,
+        .join('\n\n')}${notesBlock}`,
     });
 
     let answerText: string;
@@ -803,7 +1261,6 @@ export class LlmClient {
       }
       answerText = liveAnswer;
     } else {
-      // Deterministic grounded synthesis citing exact retrieved spans
       this.usageLog.push({
         timestamp: new Date().toISOString(),
         task: 'answer',
@@ -817,6 +1274,10 @@ export class LlmClient {
       const lines = topEvidence.map(
         (e, idx) => `According to **${e.docTitle}** [${idx + 1}], ${e.span}`,
       );
+      const conflictNotes = (params.memoryNotes || []).filter((n) => n.startsWith('OPEN CONFLICT:'));
+      if (conflictNotes.length > 0) {
+        lines.push(`**Active Policy Conflict**: ${conflictNotes[0].replace(/^OPEN CONFLICT:\s*/, '')}`);
+      }
       answerText = lines.join('\n\n');
     }
 
