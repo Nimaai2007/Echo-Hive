@@ -317,6 +317,7 @@ export interface ProjectHistoryNode {
   sourceSpan?: string;
   supersededById?: string | null;
   supersedesId?: string | null;
+  extendsId?: string | null;
   // Conflict branch details
   conflictId?: string;
   locked?: boolean;
@@ -383,6 +384,9 @@ export interface ProjectHistoryResponse {
   nodes: ProjectHistoryNode[];
   edges: ProjectHistoryEdge[];
   head: ProjectHistoryHead;
+  documents?: SourceDocument[];
+  memoryUnits?: MemoryUnit[];
+  conflicts?: MaskedConflictView[];
 }
 
 export type DecisionChangeType = 'superseded' | 'conflicting' | 'extended' | 'new';

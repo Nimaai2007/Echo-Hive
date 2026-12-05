@@ -1014,5 +1014,60 @@ test('Echo & Knowledge Graph Engine Endpoints: strict RBAC isolation and Render-
   }
 });
 
+test('Project History Document Graph: recursive backtracking tree, date-based yGap, branch palettes & strict RBAC', async () => {
+  const { buildProjectDocumentTree, ROOT_NODE_ID } = await import('../shared/document_graph');
+  const eng = new EchoHiveEngine();
+  const manager = eng.getUserByEmail('elena.manager@meridian-labs.io')!;
+  const viewer = eng.getUserByEmail('priya.viewer@meridian-labs.io')!;
+
+  const managerAtlas = eng.getProjectHistoryForUser(manager, 'project-atlas');
+  assert.ok(managerAtlas.documents && managerAtlas.documents.length >= 8);
+
+  const atlasTree = buildProjectDocumentTree({
+    project: managerAtlas.project,
+    documents: managerAtlas.documents!,
+    memoryUnits: managerAtlas.memoryUnits || [],
+    historyNodes: managerAtlas.nodes,
+  });
+
+  const root = atlasTree.nodes.find((n) => n.id === ROOT_NODE_ID)!;
+  assert.ok(root);
+  assert.equal(root.isRoot, true);
+  assert.equal(root.dateSubtitle, 'INIT · ROOT');
+  assert.equal(root.rx, 44);
+
+  // ADR-019 (doc-04) supersedes ADR-007 (doc-03) across interleaved timeline
+  const adr019 = atlasTree.nodes.find((n) => n.id === 'doc-04')!;
+  assert.ok(adr019);
+  assert.equal(adr019.parentId, 'doc-03');
+  assert.equal(adr019.rx, 26);
+  assert.ok(adr019.lineagePathIds.includes(ROOT_NODE_ID));
+  assert.ok(adr019.lineagePathIds.includes('doc-03'));
+
+  // Billing cost directive (doc-06) connects to Billing Cache Spec (doc-05)
+  const doc06 = atlasTree.nodes.find((n) => n.id === 'doc-06')!;
+  assert.ok(doc06);
+  assert.equal(doc06.parentId, 'doc-05');
+
+  // Verify chronological Y ordering and yGap bounds (118..298)
+  const docNodes = atlasTree.nodes.filter((n) => !n.isRoot);
+  for (let i = 1; i < docNodes.length; i++) {
+    const gap = docNodes[i].y - docNodes[i - 1].y;
+    assert.ok(gap >= 118 && gap <= 298, `Expected yGap in [118, 298], got ${gap}`);
+  }
+
+  // Viewer cannot see member-only doc-08 on Atlas or restricted docs anywhere
+  const viewerAtlas = eng.getProjectHistoryForUser(viewer, 'project-atlas');
+  const viewerTree = buildProjectDocumentTree({
+    project: viewerAtlas.project,
+    documents: viewerAtlas.documents || [],
+    memoryUnits: viewerAtlas.memoryUnits || [],
+    historyNodes: viewerAtlas.nodes,
+  });
+  assert.equal(viewerTree.nodes.some((n) => n.id === 'doc-08'), false);
+  assert.doesNotMatch(JSON.stringify(viewerTree), /NordicLedger|14\.5M|doc-sec-01/i);
+});
+
+
 
 

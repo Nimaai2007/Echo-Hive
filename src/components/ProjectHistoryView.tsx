@@ -14,6 +14,7 @@ import type {
   Project,
   ProjectHistoryResponse,
   PublicUser,
+  SourceDocument,
 } from '../shared/types';
 import {
   DEFAULT_HISTORY_FILTERS,
@@ -33,12 +34,14 @@ interface ProjectHistoryViewProps {
 export function ProjectHistoryView({ user, projects }: ProjectHistoryViewProps) {
   const [selectedProjectId, setSelectedProjectId] = useState<string>(projects[0]?.id || '');
   const [history, setHistory] = useState<ProjectHistoryResponse | null>(null);
+  const [fallbackDocs, setFallbackDocs] = useState<SourceDocument[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const [viewMode, setViewMode] = useState<'graph' | 'list'>('graph');
   const [filters, setFilters] = useState<HistoryFilterState>(DEFAULT_HISTORY_FILTERS);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  const [requestedDocId, setRequestedDocId] = useState<string | null>(null);
 
   // Live Echo Probe ("Paste your current problem")
   const [problemText, setProblemText] = useState('');
@@ -65,6 +68,15 @@ export function ProjectHistoryView({ user, projects }: ProjectHistoryViewProps) 
     try {
       const res = await apiFetch<ProjectHistoryResponse>(`/api/projects/${projectId}/history`);
       setHistory(res);
+      if (!res.documents) {
+        apiFetch<{ documents: SourceDocument[] }>('/api/sources')
+          .then((srcRes) => {
+            setFallbackDocs(srcRes.documents.filter((d) => d.projectId === projectId));
+          })
+          .catch(() => setFallbackDocs([]));
+      } else {
+        setFallbackDocs([]);
+      }
       setSelectedNodeId((prev) =>
         prev && res.nodes.some((n) => n.id === prev) ? prev : null,
       );
@@ -80,6 +92,7 @@ export function ProjectHistoryView({ user, projects }: ProjectHistoryViewProps) 
     if (selectedProjectId) {
       setFilters(DEFAULT_HISTORY_FILTERS);
       setProbeNotice(null);
+      setRequestedDocId(null);
       loadHistory(selectedProjectId);
     }
   }, [selectedProjectId, user.id]);
@@ -189,42 +202,76 @@ export function ProjectHistoryView({ user, projects }: ProjectHistoryViewProps) 
     );
   }
 
+  const graphDocuments = history?.documents ?? fallbackDocs;
+
   return (
     <div className="space-y-6">
-      {/* Header + Project Switcher */}
+      {/* Header + Accessible Project Tabs + Graph/List Switcher */}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl font-bold text-[#162019]">Project History</h1>
           <p className="text-sm text-stone-600 mt-1">
-            Git-style decision lineage, conflict branches, historical Echoes, and cited Head status filtered by your role.
+            Chronological document lineage, recursive backtracking branches, and cited Head status filtered by your role.
           </p>
         </div>
 
-        {/* Accessible Project Switcher */}
-        <div
-          role="tablist"
-          aria-label="Accessible projects"
-          className="flex items-center gap-1 p-1 bg-[#F5E7CE] border border-[#E5D3B3] rounded-lg overflow-x-auto max-w-full"
-        >
-          {projects.map((proj) => {
-            const active = proj.id === selectedProjectId;
-            return (
-              <button
-                key={proj.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => setSelectedProjectId(proj.id)}
-                className={`px-3.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
-                  active
-                    ? 'bg-[#FFFDF8] text-[#09291B] shadow-xs'
-                    : 'text-stone-600 hover:text-[#162019]'
-                }`}
-              >
-                {proj.name}
-              </button>
-            );
-          })}
+        <div className="flex flex-wrap items-center gap-3 max-w-full">
+          {/* Accessible Project Switcher Tabs */}
+          <div
+            role="tablist"
+            aria-label="Accessible projects"
+            className="flex items-center gap-1 p-1 bg-[#F5E7CE] border border-[#E5D3B3] rounded-lg overflow-x-auto max-w-full"
+          >
+            {projects.map((proj) => {
+              const active = proj.id === selectedProjectId;
+              return (
+                <button
+                  key={proj.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setSelectedProjectId(proj.id)}
+                  className={`px-3.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                    active
+                      ? 'bg-[#FFFDF8] text-[#09291B] shadow-xs'
+                      : 'text-stone-600 hover:text-[#162019]'
+                  }`}
+                >
+                  {proj.name}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Document Graph / List View Switcher */}
+          <div className="flex items-center gap-1 p-1 bg-[#F5E7CE] border border-[#E5D3B3] rounded-lg shrink-0">
+            <button
+              type="button"
+              aria-pressed={viewMode === 'graph'}
+              onClick={() => setViewMode('graph')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+                viewMode === 'graph'
+                  ? 'bg-[#FFFDF8] text-[#09291B] shadow-xs'
+                  : 'text-stone-600 hover:text-[#162019]'
+              }`}
+            >
+              <GitBranch className="w-3.5 h-3.5" />
+              Document Graph
+            </button>
+            <button
+              type="button"
+              aria-pressed={viewMode === 'list'}
+              onClick={() => setViewMode('list')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+                viewMode === 'list'
+                  ? 'bg-[#FFFDF8] text-[#09291B] shadow-xs'
+                  : 'text-stone-600 hover:text-[#162019]'
+              }`}
+            >
+              <List className="w-3.5 h-3.5" />
+              List View
+            </button>
+          </div>
         </div>
       </div>
 
@@ -249,7 +296,14 @@ export function ProjectHistoryView({ user, projects }: ProjectHistoryViewProps) 
               const target =
                 history.nodes.find((n) => n.id === unitId) ||
                 history.nodes.find((n) => n.conflictCompetingUnit?.id === unitId);
-              if (target) setSelectedNodeId(target.id);
+              if (viewMode === 'graph') {
+                const unitDocId =
+                  target?.sourceDocId ||
+                  history.memoryUnits?.find((u) => u.id === unitId)?.sourceDocId;
+                if (unitDocId) setRequestedDocId(unitDocId);
+              } else if (target) {
+                setSelectedNodeId(target.id);
+              }
             }}
           />
 
@@ -306,307 +360,273 @@ export function ProjectHistoryView({ user, projects }: ProjectHistoryViewProps) 
             )}
           </section>
 
-          {/* 3. Filter & View Controls Bar */}
-          <section
-            aria-label="History filters and view mode"
-            className="bg-[#FFFDF8] border border-[#E5D3B3] shadow-[0_2px_16px_rgba(186,142,66,0.08)] rounded-xl p-4 flex flex-wrap items-end justify-between gap-3"
-          >
-            <div className="flex flex-wrap items-end gap-3">
-              {/* Topic filter */}
-              <div>
-                <label htmlFor="history-topic-filter" className="block text-[11px] font-medium text-stone-600 mb-1">
-                  Topic
-                </label>
-                <select
-                  id="history-topic-filter"
-                  value={filters.topic}
-                  onChange={(e) => setFilters((f) => ({ ...f, topic: e.target.value }))}
-                  className="px-2.5 py-1.5 text-xs border border-[#DCC6A1] rounded-lg bg-[#FCF5E7] text-[#162019] focus:outline-none focus:ring-2 focus:ring-[#0C3320]/20 focus:border-[#0C3320]"
-                >
-                  <option value="all">All topics</option>
-                  {history.topics.map((t) => (
-                    <option key={t} value={t}>
-                      {t}
-                    </option>
-                  ))}
-                </select>
-              </div>
+          {/* 3. Main Workspace: Full-Width FlowArcNesting Document Graph OR List View */}
+          {viewMode === 'graph' ? (
+            <ProjectHistoryGraph
+              project={history.project}
+              documents={graphDocuments}
+              memoryUnits={history.memoryUnits || []}
+              historyNodes={history.nodes}
+              requestedDocId={requestedDocId}
+              onClearRequestedDoc={() => setRequestedDocId(null)}
+            />
+          ) : (
+            <div className="space-y-4">
+              {/* List View Filters */}
+              <section
+                aria-label="History list filters"
+                className="bg-[#FFFDF8] border border-[#E5D3B3] shadow-[0_2px_16px_rgba(186,142,66,0.08)] rounded-xl p-4 flex flex-wrap items-end gap-3"
+              >
+                <div>
+                  <label htmlFor="history-topic-filter" className="block text-[11px] font-medium text-stone-600 mb-1">
+                    Topic
+                  </label>
+                  <select
+                    id="history-topic-filter"
+                    value={filters.topic}
+                    onChange={(e) => setFilters((f) => ({ ...f, topic: e.target.value }))}
+                    className="px-2.5 py-1.5 text-xs border border-[#DCC6A1] rounded-lg bg-[#FCF5E7] text-[#162019] focus:outline-none focus:ring-2 focus:ring-[#0C3320]/20 focus:border-[#0C3320]"
+                  >
+                    <option value="all">All topics</option>
+                    {history.topics.map((t) => (
+                      <option key={t} value={t}>
+                        {t}
+                      </option>
+                    ))}
+                  </select>
+                </div>
 
-              {/* Node type filter */}
-              <div>
-                <label htmlFor="history-type-filter" className="block text-[11px] font-medium text-stone-600 mb-1">
-                  Node Type
-                </label>
-                <select
-                  id="history-type-filter"
-                  value={filters.nodeType}
-                  onChange={(e) =>
-                    setFilters((f) => ({ ...f, nodeType: e.target.value as 'all' | MemoryUnitType }))
-                  }
-                  className="px-2.5 py-1.5 text-xs border border-[#DCC6A1] rounded-lg bg-[#FCF5E7] text-[#162019] focus:outline-none focus:ring-2 focus:ring-[#0C3320]/20 focus:border-[#0C3320]"
-                >
-                  <option value="all">All types</option>
-                  <option value="decision">Decision</option>
-                  <option value="problem">Problem</option>
-                  <option value="solution">Solution</option>
-                  <option value="deadline">Deadline</option>
-                  <option value="project_update">Update</option>
-                </select>
-              </div>
+                <div>
+                  <label htmlFor="history-type-filter" className="block text-[11px] font-medium text-stone-600 mb-1">
+                    Node Type
+                  </label>
+                  <select
+                    id="history-type-filter"
+                    value={filters.nodeType}
+                    onChange={(e) =>
+                      setFilters((f) => ({ ...f, nodeType: e.target.value as 'all' | MemoryUnitType }))
+                    }
+                    className="px-2.5 py-1.5 text-xs border border-[#DCC6A1] rounded-lg bg-[#FCF5E7] text-[#162019] focus:outline-none focus:ring-2 focus:ring-[#0C3320]/20 focus:border-[#0C3320]"
+                  >
+                    <option value="all">All types</option>
+                    <option value="decision">Decision</option>
+                    <option value="problem">Problem</option>
+                    <option value="solution">Solution</option>
+                    <option value="deadline">Deadline</option>
+                    <option value="project_update">Update</option>
+                  </select>
+                </div>
 
-              {/* Date range */}
-              <div>
-                <label htmlFor="history-date-from" className="block text-[11px] font-medium text-stone-600 mb-1">
-                  From
-                </label>
-                <input
-                  id="history-date-from"
-                  type="date"
-                  value={filters.dateFrom}
-                  onChange={(e) => setFilters((f) => ({ ...f, dateFrom: e.target.value }))}
-                  className="px-2.5 py-1.5 text-xs border border-[#DCC6A1] rounded-lg bg-[#FCF5E7] font-mono text-[#162019] focus:outline-none focus:ring-2 focus:ring-[#0C3320]/20 focus:border-[#0C3320]"
-                />
-              </div>
+                <div>
+                  <label htmlFor="history-date-from" className="block text-[11px] font-medium text-stone-600 mb-1">
+                    From
+                  </label>
+                  <input
+                    id="history-date-from"
+                    type="date"
+                    value={filters.dateFrom}
+                    onChange={(e) => setFilters((f) => ({ ...f, dateFrom: e.target.value }))}
+                    className="px-2.5 py-1.5 text-xs border border-[#DCC6A1] rounded-lg bg-[#FCF5E7] font-mono text-[#162019] focus:outline-none focus:ring-2 focus:ring-[#0C3320]/20 focus:border-[#0C3320]"
+                  />
+                </div>
 
-              <div>
-                <label htmlFor="history-date-to" className="block text-[11px] font-medium text-stone-600 mb-1">
-                  To
-                </label>
-                <input
-                  id="history-date-to"
-                  type="date"
-                  value={filters.dateTo}
-                  onChange={(e) => setFilters((f) => ({ ...f, dateTo: e.target.value }))}
-                  className="px-2.5 py-1.5 text-xs border border-[#DCC6A1] rounded-lg bg-[#FCF5E7] font-mono text-[#162019] focus:outline-none focus:ring-2 focus:ring-[#0C3320]/20 focus:border-[#0C3320]"
-                />
-              </div>
+                <div>
+                  <label htmlFor="history-date-to" className="block text-[11px] font-medium text-stone-600 mb-1">
+                    To
+                  </label>
+                  <input
+                    id="history-date-to"
+                    type="date"
+                    value={filters.dateTo}
+                    onChange={(e) => setFilters((f) => ({ ...f, dateTo: e.target.value }))}
+                    className="px-2.5 py-1.5 text-xs border border-[#DCC6A1] rounded-lg bg-[#FCF5E7] font-mono text-[#162019] focus:outline-none focus:ring-2 focus:ring-[#0C3320]/20 focus:border-[#0C3320]"
+                  />
+                </div>
 
-              {/* Conflicts-only & Echoes-only interactive toggles */}
-              <div className="flex items-center gap-1.5 pt-4 sm:pt-0">
-                <button
-                  type="button"
-                  aria-pressed={filters.conflictsOnly}
-                  onClick={() =>
-                    setFilters((f) => ({ ...f, conflictsOnly: !f.conflictsOnly }))
-                  }
-                  className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap ${
-                    filters.conflictsOnly
-                      ? 'bg-red-50 border-red-300 text-red-900'
-                      : 'bg-[#FCF5E7] border-[#DCC6A1] text-stone-700 hover:bg-[#F5E7CE]'
-                  }`}
-                >
-                  Conflicts only
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={filters.echoesOnly}
-                  onClick={() =>
-                    setFilters((f) => ({ ...f, echoesOnly: !f.echoesOnly }))
-                  }
-                  className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap ${
-                    filters.echoesOnly
-                      ? 'bg-amber-50 border-amber-300 text-amber-900'
-                      : 'bg-[#FCF5E7] border-[#DCC6A1] text-stone-700 hover:bg-[#F5E7CE]'
-                  }`}
-                >
-                  Echoes only
-                </button>
-
-                {hasActiveFilters && (
+                <div className="flex items-center gap-1.5 pt-4 sm:pt-0">
                   <button
                     type="button"
-                    onClick={() => setFilters(DEFAULT_HISTORY_FILTERS)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-stone-600 hover:text-[#162019] whitespace-nowrap"
+                    aria-pressed={filters.conflictsOnly}
+                    onClick={() =>
+                      setFilters((f) => ({ ...f, conflictsOnly: !f.conflictsOnly }))
+                    }
+                    className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap ${
+                      filters.conflictsOnly
+                        ? 'bg-red-50 border-red-300 text-red-900'
+                        : 'bg-[#FCF5E7] border-[#DCC6A1] text-stone-700 hover:bg-[#F5E7CE]'
+                    }`}
                   >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                    Reset
+                    Conflicts only
                   </button>
+                  <button
+                    type="button"
+                    aria-pressed={filters.echoesOnly}
+                    onClick={() =>
+                      setFilters((f) => ({ ...f, echoesOnly: !f.echoesOnly }))
+                    }
+                    className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap ${
+                      filters.echoesOnly
+                        ? 'bg-amber-50 border-amber-300 text-amber-900'
+                        : 'bg-[#FCF5E7] border-[#DCC6A1] text-stone-700 hover:bg-[#F5E7CE]'
+                    }`}
+                  >
+                    Echoes only
+                  </button>
+
+                  {hasActiveFilters && (
+                    <button
+                      type="button"
+                      onClick={() => setFilters(DEFAULT_HISTORY_FILTERS)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-stone-600 hover:text-[#162019] whitespace-nowrap"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      Reset
+                    </button>
+                  )}
+                </div>
+              </section>
+
+              <div className={`grid grid-cols-1 gap-6 items-start ${selectedNode ? 'xl:grid-cols-12' : ''}`}>
+                <div className={selectedNode ? 'xl:col-span-7 min-w-0' : 'min-w-0'}>
+                  <div
+                    data-testid="project-history-table"
+                    className="bg-[#FFFDF8] border border-[#E5D3B3] shadow-[0_2px_16px_rgba(186,142,66,0.08)] rounded-xl overflow-hidden"
+                  >
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left border-collapse text-xs">
+                        <thead>
+                          <tr className="border-b border-[#E5D3B3] bg-[#FCF3E3] text-stone-600">
+                            <th className="py-2.5 px-4">Date</th>
+                            <th className="py-2.5 px-4">Lane / Kind</th>
+                            <th className="py-2.5 px-4">Node &amp; Topic</th>
+                            <th className="py-2.5 px-4">Status</th>
+                            <th className="py-2.5 px-4 text-right">Action</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-[#EFE1C9]">
+                          {filtered.nodes.length === 0 ? (
+                            <tr>
+                              <td colSpan={5} className="py-8 px-4 text-center text-stone-500">
+                                No nodes match the current filters.
+                              </td>
+                            </tr>
+                          ) : (
+                            filtered.nodes.map((node) => {
+                              const selected = node.id === selectedNodeId;
+                              return (
+                                <tr
+                                  key={node.id}
+                                  className={`transition-colors ${
+                                    selected ? 'bg-[#EAF4EE]/70' : 'hover:bg-[#FCF5E7]/80'
+                                  }`}
+                                >
+                                  <td className="py-3 px-4 font-mono tabular-nums text-stone-500 whitespace-nowrap">
+                                    {formatShortDate(node.date)}
+                                  </td>
+                                  <td className="py-3 px-4 font-mono whitespace-nowrap">
+                                    {node.kind === 'memory' && (
+                                      <span className="capitalize text-[#0C3320]">
+                                        {node.unitType?.replace('_', ' ') || 'decision'}
+                                      </span>
+                                    )}
+                                    {node.kind === 'conflict' && (
+                                      <span className={node.status === 'resolved_conflict' ? 'text-[#15803D]' : 'text-[#B91C1C]'}>
+                                        Conflict branch
+                                      </span>
+                                    )}
+                                    {node.kind === 'locked_conflict' && (
+                                      <span className="inline-flex items-center gap-1 text-amber-800">
+                                        <Lock className="w-3 h-3" /> Locked
+                                      </span>
+                                    )}
+                                    {node.kind === 'echo' && (
+                                      <span className="text-amber-800">Echo branch</span>
+                                    )}
+                                  </td>
+                                  <td className="py-3 px-4 max-w-md">
+                                    <p
+                                      className={`font-medium truncate ${
+                                        node.status === 'superseded'
+                                          ? 'text-stone-400 line-through'
+                                          : 'text-[#162019]'
+                                      }`}
+                                    >
+                                      {node.title}
+                                    </p>
+                                    <p className="text-[11px] text-stone-500 truncate">
+                                      {node.locked ? 'Restricted source' : node.topic}
+                                      {node.kind === 'echo' && node.echoMatchedProjectName
+                                        ? ` · from ${node.echoMatchedProjectName}`
+                                        : ''}
+                                    </p>
+                                  </td>
+                                  <td className="py-3 px-4 whitespace-nowrap font-mono">
+                                    {node.status === 'active' && <span className="text-[#15803D]">Active</span>}
+                                    {node.status === 'superseded' && <span className="text-stone-400">Superseded</span>}
+                                    {node.status === 'open_conflict' && <span className="text-[#B91C1C]">Open</span>}
+                                    {node.status === 'resolved_conflict' && (
+                                      <span className="text-[#15803D]">Merged</span>
+                                    )}
+                                    {node.status === 'locked_conflict' && (
+                                      <span className="text-amber-800">Request access</span>
+                                    )}
+                                    {node.status === 'echo' && node.echoId && (
+                                      <div className="inline-flex items-center gap-1.5">
+                                        <button
+                                          type="button"
+                                          onClick={() => handleEchoFeedback(node.echoId!, 'up')}
+                                          aria-label={`Thumbs up ${node.title}`}
+                                          className="inline-flex items-center gap-0.5 text-stone-600 hover:text-[#15803D] tabular-nums"
+                                        >
+                                          <ThumbsUp className="w-3 h-3" /> {node.echoThumbsUp ?? 0}
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => handleEchoFeedback(node.echoId!, 'down')}
+                                          aria-label={`Thumbs down ${node.title}`}
+                                          className="inline-flex items-center gap-0.5 text-stone-600 hover:text-[#B91C1C] tabular-nums"
+                                        >
+                                          <ThumbsDown className="w-3 h-3" /> {node.echoThumbsDown ?? 0}
+                                        </button>
+                                      </div>
+                                    )}
+                                  </td>
+                                  <td className="py-3 px-4 text-right whitespace-nowrap">
+                                    <button
+                                      type="button"
+                                      onClick={() => setSelectedNodeId(node.id)}
+                                      className="text-[#0C3320] hover:text-[#082416] font-medium hover:underline"
+                                    >
+                                      Inspect
+                                    </button>
+                                  </td>
+                                </tr>
+                              );
+                            })
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </div>
+
+                {selectedNode && (
+                  <div className="xl:col-span-5 min-w-0">
+                    <ProjectHistoryDrawer
+                      node={selectedNode}
+                      allNodes={history.nodes}
+                      canResolve={history.canResolve}
+                      onClose={() => setSelectedNodeId(null)}
+                      onSelectNode={setSelectedNodeId}
+                      onResolveConflict={handleResolveConflict}
+                      onEchoFeedback={handleEchoFeedback}
+                      votingEchoId={votingEchoId}
+                    />
+                  </div>
                 )}
               </div>
             </div>
-
-            {/* Git Graph / List View segmented control */}
-            <div className="flex items-center gap-1 p-1 bg-[#F5E7CE] border border-[#E5D3B3] rounded-lg shrink-0">
-              <button
-                type="button"
-                aria-pressed={viewMode === 'graph'}
-                onClick={() => setViewMode('graph')}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
-                  viewMode === 'graph'
-                    ? 'bg-[#FFFDF8] text-[#09291B] shadow-xs'
-                    : 'text-stone-600 hover:text-[#162019]'
-                }`}
-              >
-                <GitBranch className="w-3.5 h-3.5" />
-                Git Graph
-              </button>
-              <button
-                type="button"
-                aria-pressed={viewMode === 'list'}
-                onClick={() => setViewMode('list')}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
-                  viewMode === 'list'
-                    ? 'bg-[#FFFDF8] text-[#09291B] shadow-xs'
-                    : 'text-stone-600 hover:text-[#162019]'
-                }`}
-              >
-                <List className="w-3.5 h-3.5" />
-                List View
-              </button>
-            </div>
-          </section>
-
-          {/* 4. Main Workspace: Git-Graph or List Table + Optional Node Drawer */}
-          <div className={`grid grid-cols-1 gap-6 items-start ${selectedNode ? 'xl:grid-cols-12' : ''}`}>
-            <div className={selectedNode ? 'xl:col-span-7 min-w-0' : 'min-w-0'}>
-              {viewMode === 'graph' ? (
-                <ProjectHistoryGraph
-                  nodes={filtered.nodes}
-                  edges={filtered.edges}
-                  selectedNodeId={selectedNodeId}
-                  onSelectNode={setSelectedNodeId}
-                  onEchoFeedback={handleEchoFeedback}
-                  votingEchoId={votingEchoId}
-                />
-              ) : (
-                <div
-                  data-testid="project-history-table"
-                  className="bg-[#FFFDF8] border border-[#E5D3B3] shadow-[0_2px_16px_rgba(186,142,66,0.08)] rounded-xl overflow-hidden"
-                >
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left border-collapse text-xs">
-                      <thead>
-                        <tr className="border-b border-[#E5D3B3] bg-[#FCF3E3] text-stone-600">
-                          <th className="py-2.5 px-4">Date</th>
-                          <th className="py-2.5 px-4">Lane / Kind</th>
-                          <th className="py-2.5 px-4">Node & Topic</th>
-                          <th className="py-2.5 px-4">Status</th>
-                          <th className="py-2.5 px-4 text-right">Action</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-[#EFE1C9]">
-                        {filtered.nodes.length === 0 ? (
-                          <tr>
-                            <td colSpan={5} className="py-8 px-4 text-center text-stone-500">
-                              No nodes match the current filters.
-                            </td>
-                          </tr>
-                        ) : (
-                          filtered.nodes.map((node) => {
-                            const selected = node.id === selectedNodeId;
-                            return (
-                              <tr
-                                key={node.id}
-                                className={`transition-colors ${
-                                  selected ? 'bg-[#EAF4EE]/70' : 'hover:bg-[#FCF5E7]/80'
-                                }`}
-                              >
-                                <td className="py-3 px-4 font-mono tabular-nums text-stone-500 whitespace-nowrap">
-                                  {formatShortDate(node.date)}
-                                </td>
-                                <td className="py-3 px-4 font-mono whitespace-nowrap">
-                                  {node.kind === 'memory' && (
-                                    <span className="capitalize text-[#0C3320]">
-                                      {node.unitType?.replace('_', ' ') || 'decision'}
-                                    </span>
-                                  )}
-                                  {node.kind === 'conflict' && (
-                                    <span className={node.status === 'resolved_conflict' ? 'text-[#15803D]' : 'text-[#B91C1C]'}>
-                                      Conflict branch
-                                    </span>
-                                  )}
-                                  {node.kind === 'locked_conflict' && (
-                                    <span className="inline-flex items-center gap-1 text-amber-800">
-                                      <Lock className="w-3 h-3" /> Locked
-                                    </span>
-                                  )}
-                                  {node.kind === 'echo' && (
-                                    <span className="text-amber-800">Echo branch</span>
-                                  )}
-                                </td>
-                                <td className="py-3 px-4 max-w-md">
-                                  <p
-                                    className={`font-medium truncate ${
-                                      node.status === 'superseded'
-                                        ? 'text-stone-400 line-through'
-                                        : 'text-[#162019]'
-                                    }`}
-                                  >
-                                    {node.title}
-                                  </p>
-                                  <p className="text-[11px] text-stone-500 truncate">
-                                    {node.locked ? 'Restricted source' : node.topic}
-                                    {node.kind === 'echo' && node.echoMatchedProjectName
-                                      ? ` · from ${node.echoMatchedProjectName}`
-                                      : ''}
-                                  </p>
-                                </td>
-                                <td className="py-3 px-4 whitespace-nowrap font-mono">
-                                  {node.status === 'active' && <span className="text-[#15803D]">Active</span>}
-                                  {node.status === 'superseded' && <span className="text-stone-400">Superseded</span>}
-                                  {node.status === 'open_conflict' && <span className="text-[#B91C1C]">Open</span>}
-                                  {node.status === 'resolved_conflict' && (
-                                    <span className="text-[#15803D]">Merged</span>
-                                  )}
-                                  {node.status === 'locked_conflict' && (
-                                    <span className="text-amber-800">Request access</span>
-                                  )}
-                                  {node.status === 'echo' && node.echoId && (
-                                    <div className="inline-flex items-center gap-1.5">
-                                      <button
-                                        type="button"
-                                        onClick={() => handleEchoFeedback(node.echoId!, 'up')}
-                                        aria-label={`Thumbs up ${node.title}`}
-                                        className="inline-flex items-center gap-0.5 text-stone-600 hover:text-[#15803D] tabular-nums"
-                                      >
-                                        <ThumbsUp className="w-3 h-3" /> {node.echoThumbsUp ?? 0}
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() => handleEchoFeedback(node.echoId!, 'down')}
-                                        aria-label={`Thumbs down ${node.title}`}
-                                        className="inline-flex items-center gap-0.5 text-stone-600 hover:text-[#B91C1C] tabular-nums"
-                                      >
-                                        <ThumbsDown className="w-3 h-3" /> {node.echoThumbsDown ?? 0}
-                                      </button>
-                                    </div>
-                                  )}
-                                </td>
-                                <td className="py-3 px-4 text-right whitespace-nowrap">
-                                  <button
-                                    type="button"
-                                    onClick={() => setSelectedNodeId(node.id)}
-                                    className="text-[#0C3320] hover:text-[#082416] font-medium hover:underline"
-                                  >
-                                    Inspect
-                                  </button>
-                                </td>
-                              </tr>
-                            );
-                          })
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {selectedNode && (
-              <div className="xl:col-span-5 min-w-0">
-                <ProjectHistoryDrawer
-                  node={selectedNode}
-                  allNodes={history.nodes}
-                  canResolve={history.canResolve}
-                  onClose={() => setSelectedNodeId(null)}
-                  onSelectNode={setSelectedNodeId}
-                  onResolveConflict={handleResolveConflict}
-                  onEchoFeedback={handleEchoFeedback}
-                  votingEchoId={votingEchoId}
-                />
-              </div>
-            )}
-          </div>
+          )}
         </>
       )}
     </div>

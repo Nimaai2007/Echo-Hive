@@ -248,6 +248,7 @@ export function buildProjectHistory(input: BuildHistoryInput): ProjectHistoryRes
     sourceSpan: u.sourceSpan,
     supersededById: u.supersededBy,
     supersedesId: supersededByReverse.get(u.id) || null,
+    extendsId: u.extendsId || null,
     relatedEntities: getRelatedEntitiesForDoc(u.sourceDocId, u.owner),
     attachedConflictIds: [],
     attachedEchoIds: [],
@@ -617,6 +618,10 @@ export function buildProjectHistory(input: BuildHistoryInput): ProjectHistoryRes
     ),
   ).sort();
 
+  const sortedProjectDocs = [...projectDocs].sort(
+    (a, b) => safeTimestamp(a.timestamp) - safeTimestamp(b.timestamp),
+  );
+
   return {
     project,
     canResolve: canUserResolveConflicts(user),
@@ -624,5 +629,7 @@ export function buildProjectHistory(input: BuildHistoryInput): ProjectHistoryRes
     nodes: allNodes,
     edges,
     head,
+    documents: sortedProjectDocs,
+    memoryUnits: projectUnits,
   };
 }
