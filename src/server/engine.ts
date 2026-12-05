@@ -1545,6 +1545,171 @@ export class EchoHiveEngine {
     }
   }
 
+  public createProject(
+    user: User,
+    input: { name: string; code?: string; description?: string },
+  ): Project {
+    if (user.role === 'viewer') {
+      throw new Error('Access denied: Viewer role cannot add projects.');
+    }
+
+    const trimmedName = (input.name || '').trim();
+    if (trimmedName.length < 2 || trimmedName.length > 80) {
+      throw new Error('Project name must be between 2 and 80 characters.');
+    }
+
+    const baseSlug = trimmedName
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 40) || 'workspace';
+
+    const prefixed = baseSlug.startsWith('project-') ? baseSlug : `project-${baseSlug}`;
+    let id = prefixed;
+    let suffix = 2;
+    while (id === 'org-public' || this.projects.some((p) => p.id === id)) {
+      id = `${prefixed}-${suffix++}`;
+    }
+
+    const rawCode = (input.code || '')
+      .trim()
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, '');
+    const derivedCode =
+      rawCode.slice(0, 8) ||
+      trimmedName
+        .replace(/^project\s+/i, '')
+        .split(/\s+/)
+        .map((w) => w[0] || '')
+        .join('')
+        .toUpperCase()
+        .replace(/[^A-Z0-9]/g, '')
+        .slice(0, 4) ||
+      'PRJ';
+
+    const project: Project = {
+      id,
+      name: trimmedName,
+      code: derivedCode,
+      description:
+        (input.description || '').trim() ||
+        `Workspace knowledge corpus and decision lineage for ${trimmedName}.`,
+      datasetId: `ds-${id}`,
+      restrictedDatasetId: `ds-${id}-restricted`,
+      ownerId: user.id,
+      createdAt: new Date().toISOString(),
+    };
+
+    this.projects.push(project);
+    if (!user.projectIds.includes(project.id)) {
+      user.projectIds.push(project.id);
+      this.persistAsync(dbStore.upsertUser(user), 'project_creator_grant');
+    }
+    this.persistAsync(dbStore.upsertProject(project), 'project_create');
+
+    this.recordAudit({
+      userId: user.id,
+      userEmail: user.email,
+      userRole: user.role,
+      action: 'admin_update',
+      queryOrTarget: `Created project "${project.name}" (${project.code})`,
+      returnedSourceIds: [],
+      deniedCount: 0,
+    });
+
+    return project;
+  }
+
+  public removeProject(
+    user: User,
+    projectId: string,
+  ): { removedProject: Project; removedDocumentCount: number } {
+    if (user.role === 'viewer') {
+      throw new Error('Access denied: Viewer role cannot remove projects.');
+    }
+
+    const idx = this.projects.findIndex((p) => p.id === projectId);
+    if (idx === -1) {
+      throw new Error('Project not found.');
+    }
+
+    const target = this.projects[idx];
+    if (user.role === 'member' && target.ownerId !== user.id) {
+      throw new Error('Access denied: Members can only remove projects they created.');
+    }
+
+    this.projects.splice(idx, 1);
+
+    const removedDocIds = new Set(
+      this.documents.filter((d) => d.projectId === projectId).map((d) => d.id),
+    );
+    const removedUnitIds = new Set(
+      this.memoryUnits
+        .filter((u) => u.projectId === projectId || removedDocIds.has(u.sourceDocId))
+        .map((u) => u.id),
+    );
+    const removedEntityIds = new Set(
+      this.entities.filter((e) => e.projectId === projectId).map((e) => e.id),
+    );
+
+    this.documents = this.documents.filter((d) => !removedDocIds.has(d.id));
+    this.memoryUnits = this.memoryUnits
+      .filter((u) => !removedUnitIds.has(u.id))
+      .map((u) => ({
+        ...u,
+        supersededBy: u.supersededBy && removedUnitIds.has(u.supersededBy) ? null : u.supersededBy,
+        extendsId: u.extendsId && removedUnitIds.has(u.extendsId) ? null : u.extendsId,
+      }));
+    this.conflicts = this.conflicts.filter(
+      (c) =>
+        c.projectId !== projectId &&
+        !removedDocIds.has(c.sourceDocAId) &&
+        !removedDocIds.has(c.sourceDocBId) &&
+        !removedUnitIds.has(c.unitAId) &&
+        !removedUnitIds.has(c.unitBId),
+    );
+    this.echoes = this.echoes.filter(
+      (e) =>
+        e.projectId !== projectId &&
+        e.triggerProjectId !== projectId &&
+        e.matchedProjectId !== projectId &&
+        !removedDocIds.has(e.matchedDocId),
+    );
+    this.entities = this.entities
+      .filter((e) => !removedEntityIds.has(e.id))
+      .map((e) => ({
+        ...e,
+        sourceDocIds: e.sourceDocIds.filter((id) => !removedDocIds.has(id)),
+      }));
+    this.relations = this.relations.filter(
+      (r) =>
+        r.projectId !== projectId &&
+        !removedDocIds.has(r.sourceDocId) &&
+        !removedEntityIds.has(r.sourceEntityId) &&
+        !removedEntityIds.has(r.targetEntityId),
+    );
+
+    for (const u of this.users) {
+      u.projectIds = u.projectIds.filter((id) => id !== projectId);
+    }
+
+    this.persistAsync(dbStore.deleteProject(projectId), 'project_delete');
+    this.recordAudit({
+      userId: user.id,
+      userEmail: user.email,
+      userRole: user.role,
+      action: 'admin_update',
+      queryOrTarget: `Removed project "${target.name}" (${target.code})`,
+      returnedSourceIds: [],
+      deniedCount: 0,
+    });
+
+    return {
+      removedProject: target,
+      removedDocumentCount: removedDocIds.size,
+    };
+  }
+
   public updateUserAccess(
     adminUser: User,
     targetUserId: string,

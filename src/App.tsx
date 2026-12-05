@@ -316,7 +316,15 @@ export default function App() {
               onSessionUpdated={handleChatSessionUpdated}
             />
           )}
-          {activeTab === 'sources' && <SourcesView user={user} />}
+          {activeTab === 'sources' && (
+            <SourcesView
+              user={user}
+              onProjectsUpdated={(nextProjects, updatedUser) => {
+                setProjects(nextProjects);
+                if (updatedUser) setUser(updatedUser);
+              }}
+            />
+          )}
           {activeTab === 'decisions' && <DecisionsView user={user} projects={projects} />}
           {activeTab === 'echo' && <EchoView user={user} projects={projects} />}
           {activeTab === 'graph' && <KnowledgeGraphView user={user} projects={projects} />}

@@ -255,6 +255,48 @@ app.get('/api/sources', requireAuth, async (req, res) => {
   });
 });
 
+app.post('/api/projects', requireAuth, (req, res) => {
+  try {
+    const { name, code, description } = req.body as {
+      name?: string;
+      code?: string;
+      description?: string;
+    };
+    const project = engine.createProject(req.authUser!, {
+      name: name || '',
+      code,
+      description,
+    });
+    res.status(201).json({
+      project,
+      projects: engine.getAccessibleProjects(req.authUser!),
+      user: engine.toPublicUser(req.authUser!),
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Unable to create project.';
+    res.status(/Access denied/i.test(message) ? 403 : 400).json({ error: message });
+  }
+});
+
+app.delete('/api/projects/:id', requireAuth, (req, res) => {
+  try {
+    const result = engine.removeProject(req.authUser!, req.params.id);
+    res.json({
+      ...result,
+      projects: engine.getAccessibleProjects(req.authUser!),
+      user: engine.toPublicUser(req.authUser!),
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Unable to remove project.';
+    const status = /Access denied/i.test(message)
+      ? 403
+      : /not found/i.test(message)
+        ? 404
+        : 400;
+    res.status(status).json({ error: message });
+  }
+});
+
 app.post('/api/connectors/:id/sync', requireAuth, async (req, res) => {
   try {
     const connectorId = req.params.id as ConnectorId;

@@ -1068,6 +1068,59 @@ test('Project History Document Graph: recursive backtracking tree, date-based yG
   assert.doesNotMatch(JSON.stringify(viewerTree), /NordicLedger|14\.5M|doc-sec-01/i);
 });
 
+test('Project Management: createProject and removeProject enforce RBAC and cascade cleanly', async () => {
+  const eng = new EchoHiveEngine();
+  const manager = eng.getUserByEmail('elena.manager@meridian-labs.io')!;
+  const member = eng.getUserByEmail('marcus.member@meridian-labs.io')!;
+  const viewer = eng.getUserByEmail('priya.viewer@meridian-labs.io')!;
+
+  // Viewer cannot add or remove projects
+  assert.throws(() => eng.createProject(viewer, { name: 'Project Blocked' }), /Access denied/i);
+  assert.throws(() => eng.removeProject(viewer, 'project-atlas'), /Access denied/i);
+
+  // Member cannot remove projects they do not own
+  assert.throws(() => eng.removeProject(member, 'project-atlas'), /Access denied/i);
+
+  // Manager creates a new project and ingests a document into it
+  const created = eng.createProject(manager, {
+    name: 'Project Nova',
+    code: 'NOV',
+    description: 'Next-gen streaming telemetry gateway.',
+  });
+  assert.equal(created.id, 'project-nova');
+  assert.equal(created.code, 'NOV');
+  assert.ok(manager.projectIds.includes(created.id));
+  assert.ok(eng.getAccessibleProjects(manager).some((p) => p.id === created.id));
+  assert.equal(eng.getAccessibleProjects(viewer).some((p) => p.id === created.id), false);
+
+  const novaDocContent = 'ADR-N01: Use partitioned Kafka topics for Nova telemetry ingestion.';
+  const ingested = await eng.ingestRecord(manager, {
+    source: 'paste_transcript',
+    uri: 'paste://project-nova/adr-n01',
+    versionHash: sha256(novaDocContent),
+    author: manager.name,
+    timestamp: '2026-12-06T02:00:00Z',
+    content: novaDocContent,
+    acl: getAllowedRolesForAclLevel('public'),
+    aclLevel: 'public',
+    project: created.id,
+    title: 'ADR-N01: Nova Telemetry Partitioning',
+    mimeType: 'text/plain',
+  });
+  assert.equal(ingested.status, 'ingested');
+  assert.ok(eng.documents.some((d) => d.projectId === created.id));
+
+  // Removing the project cleans up the project, documents, units, and memberships
+  const removed = eng.removeProject(manager, created.id);
+  assert.equal(removed.removedProject.id, created.id);
+  assert.equal(removed.removedDocumentCount, 1);
+  assert.equal(eng.projects.some((p) => p.id === created.id), false);
+  assert.equal(eng.documents.some((d) => d.projectId === created.id), false);
+  assert.equal(eng.memoryUnits.some((u) => u.projectId === created.id), false);
+  assert.equal(manager.projectIds.includes(created.id), false);
+});
+
+
 
 
 

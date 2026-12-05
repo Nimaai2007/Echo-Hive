@@ -1,10 +1,31 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { FolderInput, FolderOpen, Mic, MicOff, RefreshCw, ShieldCheck } from 'lucide-react';
-import type { AclLevel, ConnectorId, ConnectorStatus, Project, PublicUser, SourceDocument, SttStatus } from '../shared/types';
+import {
+  FilePlus2,
+  FolderInput,
+  FolderOpen,
+  FolderPlus,
+  Mic,
+  MicOff,
+  Plus,
+  RefreshCw,
+  ShieldCheck,
+  Trash2,
+  X,
+} from 'lucide-react';
+import type {
+  AclLevel,
+  ConnectorId,
+  ConnectorStatus,
+  Project,
+  PublicUser,
+  SourceDocument,
+  SttStatus,
+} from '../shared/types';
 import { apiFetch, formatDateTime } from '../lib/api';
 
 interface SourcesViewProps {
   user: PublicUser;
+  onProjectsUpdated?: (projects: Project[], updatedUser?: PublicUser) => void;
 }
 
 interface SourcesPayload {
@@ -55,10 +76,29 @@ const BROWSER_UPLOAD_EXTENSIONS = new Set([
   '.json',
 ]);
 
-export function SourcesView({ user }: SourcesViewProps) {
+export function SourcesView({ user, onProjectsUpdated }: SourcesViewProps) {
   const [data, setData] = useState<SourcesPayload | null>(null);
   const [syncingId, setSyncingId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
+  // Workspace projects (Add Project / Remove Project)
+  const [showAddProject, setShowAddProject] = useState(false);
+  const [newProjectName, setNewProjectName] = useState('');
+  const [newProjectCode, setNewProjectCode] = useState('');
+  const [newProjectDescription, setNewProjectDescription] = useState('');
+  const [creatingProject, setCreatingProject] = useState(false);
+  const [confirmRemoveProjectId, setConfirmRemoveProjectId] = useState<string | null>(null);
+  const [removingProjectId, setRemovingProjectId] = useState<string | null>(null);
+
+  // Upload File / Paste Text ("Add to Project")
+  const [uploadMode, setUploadMode] = useState<'file' | 'text'>('file');
+  const [uploadProject, setUploadProject] = useState('project-atlas');
+  const [uploadAcl, setUploadAcl] = useState<AclLevel>('public');
+  const [selectedUploadFile, setSelectedUploadFile] = useState<File | null>(null);
+  const [pasteTitle, setPasteTitle] = useState('');
+  const [pasteContent, setPasteContent] = useState('');
+  const [addingToProject, setAddingToProject] = useState(false);
+  const uploadFileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Project folder path ingestion form
   const [folderPath, setFolderPath] = useState('');
@@ -78,18 +118,211 @@ export function SourcesView({ user }: SourcesViewProps) {
   const canWrite = user.role !== 'viewer';
   const canWriteRestricted = user.role === 'admin' || user.role === 'manager';
 
+  function canRemoveProject(proj: Project): boolean {
+    if (user.role === 'admin' || user.role === 'manager') return true;
+    return user.role === 'member' && proj.ownerId === user.id;
+  }
+
+  function syncSelectedProjects(projectsList: Project[]) {
+    const fallback = projectsList[0]?.id || 'org-public';
+    if (uploadProject !== 'org-public' && !projectsList.some((p) => p.id === uploadProject)) {
+      setUploadProject(fallback);
+    }
+    if (folderProject !== 'org-public' && !projectsList.some((p) => p.id === folderProject)) {
+      setFolderProject(fallback);
+    }
+    if (audioProject !== 'org-public' && !projectsList.some((p) => p.id === audioProject)) {
+      setAudioProject(fallback);
+    }
+  }
+
   async function loadSources() {
     const res = await apiFetch<SourcesPayload>('/api/sources');
     setData(res);
-    if (res.projects.length > 0 && !res.projects.some((p) => p.id === folderProject)) {
-      setFolderProject(res.projects[0].id);
-      setAudioProject(res.projects[0].id);
-    }
+    syncSelectedProjects(res.projects);
+    return res;
   }
 
   useEffect(() => {
     loadSources().catch(() => {});
   }, [user.id]);
+
+  async function handleCreateProject(e: React.FormEvent) {
+    e.preventDefault();
+    if (!canWrite) return;
+    if (newProjectName.trim().length < 2) {
+      setFeedback({ type: 'err', text: 'Enter a project name of at least 2 characters.' });
+      return;
+    }
+    setCreatingProject(true);
+    setFeedback(null);
+    try {
+      const res = await apiFetch<{
+        project: Project;
+        projects: Project[];
+        user: PublicUser;
+      }>('/api/projects', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: newProjectName.trim(),
+          code: newProjectCode.trim() || undefined,
+          description: newProjectDescription.trim() || undefined,
+        }),
+      });
+      onProjectsUpdated?.(res.projects, res.user);
+      await loadSources();
+      setUploadProject(res.project.id);
+      setFolderProject(res.project.id);
+      setAudioProject(res.project.id);
+      setNewProjectName('');
+      setNewProjectCode('');
+      setNewProjectDescription('');
+      setShowAddProject(false);
+      setFeedback({
+        type: 'ok',
+        text: `Added project "${res.project.name}" (${res.project.code}). It is now available for ingestion and Project History.`,
+      });
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Unable to add project.',
+      });
+    } finally {
+      setCreatingProject(false);
+    }
+  }
+
+  async function handleRemoveProject(proj: Project) {
+    setRemovingProjectId(proj.id);
+    setFeedback(null);
+    try {
+      const res = await apiFetch<{
+        removedProject: Project;
+        removedDocumentCount: number;
+        projects: Project[];
+        user: PublicUser;
+      }>(`/api/projects/${encodeURIComponent(proj.id)}`, {
+        method: 'DELETE',
+      });
+      setConfirmRemoveProjectId(null);
+      onProjectsUpdated?.(res.projects, res.user);
+      await loadSources();
+      setFeedback({
+        type: 'ok',
+        text: `Removed project "${res.removedProject.name}" (${res.removedDocumentCount} linked document${res.removedDocumentCount === 1 ? '' : 's'} cleaned up).`,
+      });
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Unable to remove project.',
+      });
+    } finally {
+      setRemovingProjectId(null);
+    }
+  }
+
+  async function handleAddToProject(e: React.FormEvent) {
+    e.preventDefault();
+    if (!canWrite) return;
+    setFeedback(null);
+
+    if (uploadMode === 'file') {
+      if (!selectedUploadFile) {
+        setFeedback({ type: 'err', text: 'Select a file to add to the project.' });
+        return;
+      }
+      const uploadedFileName = selectedUploadFile.name;
+      setAddingToProject(true);
+      try {
+        const form = new FormData();
+        form.append('file', selectedUploadFile);
+        form.append('projectId', uploadProject);
+        form.append('aclLevel', uploadAcl);
+        const res = await apiFetch<{
+          results: Array<{
+            status: 'ingested' | 'skipped_unchanged' | 'blocked_secret';
+            reason?: string;
+            extractedUnits?: unknown[];
+            createdConflicts?: unknown[];
+            createdEchoes?: unknown[];
+          }>;
+        }>('/api/ingest/upload', {
+          method: 'POST',
+          body: form,
+        });
+        const ingested = res.results.filter((r) => r.status === 'ingested').length;
+        const skipped = res.results.filter((r) => r.status === 'skipped_unchanged').length;
+        const units = res.results.reduce((acc, r) => acc + (r.extractedUnits?.length || 0), 0);
+        const projName =
+          data?.projects.find((p) => p.id === uploadProject)?.name ||
+          (uploadProject === 'org-public' ? 'Org Public' : uploadProject);
+        setSelectedUploadFile(null);
+        if (uploadFileInputRef.current) uploadFileInputRef.current.value = '';
+        await loadSources();
+        setFeedback({
+          type: 'ok',
+          text:
+            ingested > 0
+              ? `Added "${uploadedFileName}" to ${projName} (${ingested} ingested, ${units} memory unit${units === 1 ? '' : 's'} extracted).`
+              : `Skipped ${skipped} unchanged file(s) already indexed in ${projName}.`,
+        });
+      } catch (err) {
+        setFeedback({
+          type: 'err',
+          text: err instanceof Error ? err.message : 'Failed to add file to project.',
+        });
+      } finally {
+        setAddingToProject(false);
+      }
+      return;
+    }
+
+    if (!pasteTitle.trim() || !pasteContent.trim()) {
+      setFeedback({ type: 'err', text: 'Enter both a title and document/transcript content.' });
+      return;
+    }
+
+    const submittedTitle = pasteTitle.trim();
+    const submittedContent = pasteContent.trim();
+    setAddingToProject(true);
+    try {
+      const res = await apiFetch<{
+        status: 'ingested' | 'skipped_unchanged' | 'blocked_secret';
+        reason?: string;
+        extractedUnits: unknown[];
+        createdConflicts: unknown[];
+        createdEchoes: unknown[];
+      }>('/api/ingest/text', {
+        method: 'POST',
+        body: JSON.stringify({
+          title: submittedTitle,
+          content: submittedContent,
+          projectId: uploadProject,
+          aclLevel: uploadAcl,
+        }),
+      });
+      const projName =
+        data?.projects.find((p) => p.id === uploadProject)?.name ||
+        (uploadProject === 'org-public' ? 'Org Public' : uploadProject);
+      setPasteTitle('');
+      setPasteContent('');
+      await loadSources();
+      setFeedback({
+        type: 'ok',
+        text:
+          res.status === 'skipped_unchanged'
+            ? `Document already indexed with identical content hash in ${projName}.`
+            : `Added "${submittedTitle}" to ${projName} — ${res.extractedUnits.length} unit(s), ${res.createdConflicts.length} conflict(s), ${res.createdEchoes.length} echo(es).`,
+      });
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Failed to add text to project.',
+      });
+    } finally {
+      setAddingToProject(false);
+    }
+  }
 
   async function handleSync(id: ConnectorId) {
     setSyncingId(id);
@@ -295,13 +528,18 @@ export function SourcesView({ user }: SourcesViewProps) {
     return <div className="p-6 text-sm text-stone-600">Loading sources and connectors...</div>;
   }
 
+  const docCountsByProject = new Map<string, number>();
+  for (const doc of data.documents) {
+    docCountsByProject.set(doc.projectId, (docCountsByProject.get(doc.projectId) || 0) + 1);
+  }
+
   return (
     <div className="space-y-8">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl font-bold text-[#162019]">Sources &amp; Ingestion</h1>
           <p className="text-sm text-stone-600 mt-1">
-            Ingest project folders, sync data connectors, or transcribe meeting audio with automatic secret scanning, PII redaction, and hash deduplication.
+            Manage workspace projects, upload documents or folders to projects, sync connectors, or transcribe meeting audio with automatic secret scanning and PII redaction.
           </p>
         </div>
         <div className="text-xs text-stone-600 font-mono">
@@ -321,6 +559,369 @@ export function SourcesView({ user }: SourcesViewProps) {
           {feedback.text}
         </div>
       )}
+
+      {/* Workspace Projects: Add Project & Remove Project */}
+      <section
+        aria-labelledby="workspace-projects-heading"
+        className="bg-[#FFFDF8] border border-[#E5D3B3] shadow-[0_2px_16px_rgba(186,142,66,0.08)] rounded-xl p-6 space-y-4"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2">
+              <FolderPlus className="w-4 h-4 text-[#0C3320]" />
+              <h2 id="workspace-projects-heading" className="font-display text-base font-semibold text-[#162019]">
+                Workspace Projects ({data.projects.length})
+              </h2>
+            </div>
+            <p className="text-xs text-stone-600 mt-1">
+              Add a new isolated project dataset or remove an existing project from this workspace.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            disabled={!canWrite}
+            onClick={() => setShowAddProject((v) => !v)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-[#FFF9EE] bg-[#0C3320] hover:bg-[#082416] disabled:opacity-45 rounded-lg transition-colors whitespace-nowrap shrink-0"
+          >
+            {showAddProject ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
+            {showAddProject ? 'Cancel' : 'Add Project'}
+          </button>
+        </div>
+
+        {showAddProject && (
+          <form
+            onSubmit={handleCreateProject}
+            className="p-4 rounded-xl bg-[#FCF5E7]/85 border border-[#E5D3B3] grid grid-cols-1 md:grid-cols-12 gap-3 items-end"
+          >
+            <div className="md:col-span-4">
+              <label htmlFor="new-project-name" className="block text-xs font-medium text-stone-700 mb-1">
+                Project Name
+              </label>
+              <input
+                id="new-project-name"
+                type="text"
+                required
+                value={newProjectName}
+                onChange={(e) => setNewProjectName(e.target.value)}
+                placeholder="e.g., Project Nova"
+                className="w-full px-3 py-2 text-sm bg-[#FFFDF8] border border-[#DCC6A1] rounded-lg text-[#162019] placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-[#0C3320]"
+              />
+            </div>
+
+            <div className="md:col-span-2">
+              <label htmlFor="new-project-code" className="block text-xs font-medium text-stone-700 mb-1">
+                Code
+              </label>
+              <input
+                id="new-project-code"
+                type="text"
+                maxLength={8}
+                value={newProjectCode}
+                onChange={(e) => setNewProjectCode(e.target.value.toUpperCase())}
+                placeholder="NOV"
+                className="w-full px-3 py-2 text-sm font-mono uppercase bg-[#FFFDF8] border border-[#DCC6A1] rounded-lg text-[#162019] placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-[#0C3320]"
+              />
+            </div>
+
+            <div className="md:col-span-4">
+              <label htmlFor="new-project-desc" className="block text-xs font-medium text-stone-700 mb-1">
+                Description (optional)
+              </label>
+              <input
+                id="new-project-desc"
+                type="text"
+                value={newProjectDescription}
+                onChange={(e) => setNewProjectDescription(e.target.value)}
+                placeholder="Scope, services, or compliance goals..."
+                className="w-full px-3 py-2 text-sm bg-[#FFFDF8] border border-[#DCC6A1] rounded-lg text-[#162019] placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-[#0C3320]"
+              />
+            </div>
+
+            <div className="md:col-span-2">
+              <button
+                type="submit"
+                disabled={creatingProject || newProjectName.trim().length < 2}
+                className="w-full py-2 px-3 text-sm font-medium text-[#FFF9EE] bg-[#0C3320] hover:bg-[#082416] disabled:opacity-45 rounded-lg transition-colors whitespace-nowrap"
+              >
+                {creatingProject ? 'Adding...' : 'Create Project'}
+              </button>
+            </div>
+          </form>
+        )}
+
+        {data.projects.length === 0 ? (
+          <p className="text-xs text-stone-500">
+            No accessible projects. Click &ldquo;Add Project&rdquo; to create one.
+          </p>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+            {data.projects.map((proj) => {
+              const docCount = docCountsByProject.get(proj.id) || 0;
+              const confirming = confirmRemoveProjectId === proj.id;
+              const removing = removingProjectId === proj.id;
+              const allowedToRemove = canRemoveProject(proj);
+
+              return (
+                <div
+                  key={proj.id}
+                  className="rounded-xl border border-[#E5D3B3] bg-[#FCF5E7]/65 p-4 flex flex-col justify-between gap-3"
+                >
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-sm text-[#162019] truncate">
+                        {proj.name}
+                      </span>
+                      <span className="font-mono text-[11px] px-2 py-0.5 rounded-full bg-[#FFFDF8] border border-[#DCC6A1] text-[#0C3320] shrink-0">
+                        {proj.code}
+                      </span>
+                    </div>
+                    <p className="text-xs text-stone-600 line-clamp-2 leading-relaxed">
+                      {proj.description}
+                    </p>
+                  </div>
+
+                  <div className="pt-2.5 border-t border-[#E5D3B3]/80 flex items-center justify-between gap-2">
+                    <span className="font-mono text-[11px] text-stone-500 tabular-nums">
+                      {docCount} doc{docCount === 1 ? '' : 's'}
+                    </span>
+
+                    {confirming ? (
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={removing}
+                          onClick={() => handleRemoveProject(proj)}
+                          className="px-2.5 py-1 text-[11px] font-medium text-white bg-red-700 hover:bg-red-800 disabled:opacity-50 rounded-md transition-colors whitespace-nowrap"
+                        >
+                          {removing ? 'Removing...' : 'Confirm Remove'}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={removing}
+                          onClick={() => setConfirmRemoveProjectId(null)}
+                          className="px-2 py-1 text-[11px] font-medium text-stone-600 hover:text-[#162019] rounded-md"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={!allowedToRemove || removing}
+                        title={
+                          allowedToRemove
+                            ? `Remove ${proj.name}`
+                            : 'Only Admin, Manager, or project owner can remove'
+                        }
+                        onClick={() => setConfirmRemoveProjectId(proj.id)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-red-800 bg-[#FFFDF8] hover:bg-red-50 border border-red-200 disabled:opacity-40 rounded-lg transition-colors whitespace-nowrap"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        Remove Project
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* Direct File / Text Upload: Add to Project */}
+      <section
+        aria-labelledby="add-to-project-heading"
+        className="bg-[#FFFDF8] border border-[#E5D3B3] shadow-[0_2px_16px_rgba(186,142,66,0.08)] rounded-xl p-6 space-y-4"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2">
+              <FilePlus2 className="w-4 h-4 text-[#0C3320]" />
+              <h2 id="add-to-project-heading" className="font-display text-base font-semibold text-[#162019]">
+                Upload File or Note — Add to Project
+              </h2>
+            </div>
+            <p className="text-xs text-stone-600 mt-1">
+              Upload documents (PDF, DOCX, Markdown, TXT, CSV, XLSX, JSON, ZIP) or paste meeting notes directly into a project.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-1 p-1 bg-[#F5E7CE] border border-[#E5D3B3] rounded-lg shrink-0">
+            <button
+              type="button"
+              onClick={() => setUploadMode('file')}
+              className={`px-3 py-1 text-xs font-medium rounded-md transition-colors ${
+                uploadMode === 'file'
+                  ? 'bg-[#FFFDF8] text-[#09291B] shadow-xs'
+                  : 'text-stone-600 hover:text-[#162019]'
+              }`}
+            >
+              Upload File
+            </button>
+            <button
+              type="button"
+              onClick={() => setUploadMode('text')}
+              className={`px-3 py-1 text-xs font-medium rounded-md transition-colors ${
+                uploadMode === 'text'
+                  ? 'bg-[#FFFDF8] text-[#09291B] shadow-xs'
+                  : 'text-stone-600 hover:text-[#162019]'
+              }`}
+            >
+              Paste Text / Transcript
+            </button>
+          </div>
+        </div>
+
+        <form onSubmit={handleAddToProject} className="space-y-3">
+          {uploadMode === 'file' ? (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-end">
+              <div className="lg:col-span-6">
+                <label htmlFor="upload-file-input" className="block text-xs font-medium text-stone-700 mb-1">
+                  Document File
+                </label>
+                <input
+                  ref={uploadFileInputRef}
+                  id="upload-file-input"
+                  type="file"
+                  disabled={!canWrite || addingToProject}
+                  accept=".pdf,.docx,.pptx,.txt,.md,.csv,.xlsx,.eml,.mbox,.zip,.log,.json"
+                  onChange={(e) => setSelectedUploadFile(e.target.files?.[0] || null)}
+                  className="block w-full text-xs text-stone-600 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border file:border-[#DCC6A1] file:text-xs file:font-medium file:bg-[#FCF5E7] file:text-[#0C3320] hover:file:bg-[#F5E7CE] disabled:opacity-60"
+                />
+              </div>
+
+              <div className="lg:col-span-2">
+                <label htmlFor="upload-project-select" className="block text-xs font-medium text-stone-700 mb-1">
+                  Project
+                </label>
+                <select
+                  id="upload-project-select"
+                  disabled={!canWrite || addingToProject}
+                  value={uploadProject}
+                  onChange={(e) => setUploadProject(e.target.value)}
+                  className="w-full px-2.5 py-2 text-sm bg-[#FCF5E7] border border-[#DCC6A1] rounded-lg text-[#162019] focus:outline-none focus:ring-2 focus:ring-[#0C3320] disabled:opacity-60"
+                >
+                  {data.projects.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                  <option value="org-public">Org Public</option>
+                </select>
+              </div>
+
+              <div className="lg:col-span-2">
+                <label htmlFor="upload-acl-select" className="block text-xs font-medium text-stone-700 mb-1">
+                  ACL Level
+                </label>
+                <select
+                  id="upload-acl-select"
+                  disabled={!canWrite || addingToProject}
+                  value={uploadAcl}
+                  onChange={(e) => setUploadAcl(e.target.value as AclLevel)}
+                  className="w-full px-2.5 py-2 text-sm bg-[#FCF5E7] border border-[#DCC6A1] rounded-lg text-[#162019] focus:outline-none focus:ring-2 focus:ring-[#0C3320] disabled:opacity-60"
+                >
+                  <option value="public">Public</option>
+                  <option value="member">Member</option>
+                  {canWriteRestricted && <option value="restricted">Restricted</option>}
+                </select>
+              </div>
+
+              <div className="lg:col-span-2">
+                <button
+                  type="submit"
+                  disabled={!canWrite || addingToProject || !selectedUploadFile}
+                  className="w-full py-2 px-4 text-sm font-medium text-[#FFF9EE] bg-[#0C3320] hover:bg-[#082416] disabled:opacity-45 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                >
+                  {addingToProject ? 'Adding...' : 'Add to Project'}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-end">
+                <div className="lg:col-span-6">
+                  <label htmlFor="paste-doc-title" className="block text-xs font-medium text-stone-700 mb-1">
+                    Document / Decision Title
+                  </label>
+                  <input
+                    id="paste-doc-title"
+                    type="text"
+                    disabled={!canWrite || addingToProject}
+                    value={pasteTitle}
+                    onChange={(e) => setPasteTitle(e.target.value)}
+                    placeholder="e.g., ADR-024: Reversal to FIDO2 WebAuthn Passkey Sessions"
+                    className="w-full px-3 py-2 text-sm bg-[#FCF5E7] border border-[#DCC6A1] rounded-lg text-[#162019] placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-[#0C3320] disabled:opacity-60"
+                  />
+                </div>
+
+                <div className="lg:col-span-2">
+                  <label htmlFor="paste-project-select" className="block text-xs font-medium text-stone-700 mb-1">
+                    Project
+                  </label>
+                  <select
+                    id="paste-project-select"
+                    disabled={!canWrite || addingToProject}
+                    value={uploadProject}
+                    onChange={(e) => setUploadProject(e.target.value)}
+                    className="w-full px-2.5 py-2 text-sm bg-[#FCF5E7] border border-[#DCC6A1] rounded-lg text-[#162019] focus:outline-none focus:ring-2 focus:ring-[#0C3320] disabled:opacity-60"
+                  >
+                    {data.projects.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                    <option value="org-public">Org Public</option>
+                  </select>
+                </div>
+
+                <div className="lg:col-span-2">
+                  <label htmlFor="paste-acl-select" className="block text-xs font-medium text-stone-700 mb-1">
+                    ACL Level
+                  </label>
+                  <select
+                    id="paste-acl-select"
+                    disabled={!canWrite || addingToProject}
+                    value={uploadAcl}
+                    onChange={(e) => setUploadAcl(e.target.value as AclLevel)}
+                    className="w-full px-2.5 py-2 text-sm bg-[#FCF5E7] border border-[#DCC6A1] rounded-lg text-[#162019] focus:outline-none focus:ring-2 focus:ring-[#0C3320] disabled:opacity-60"
+                  >
+                    <option value="public">Public</option>
+                    <option value="member">Member</option>
+                    {canWriteRestricted && <option value="restricted">Restricted</option>}
+                  </select>
+                </div>
+
+                <div className="lg:col-span-2">
+                  <button
+                    type="submit"
+                    disabled={!canWrite || addingToProject || !pasteTitle.trim() || !pasteContent.trim()}
+                    className="w-full py-2 px-4 text-sm font-medium text-[#FFF9EE] bg-[#0C3320] hover:bg-[#082416] disabled:opacity-45 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                  >
+                    {addingToProject ? 'Adding...' : 'Add to Project'}
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="paste-doc-content" className="block text-xs font-medium text-stone-700 mb-1">
+                  Content / Meeting Transcript
+                </label>
+                <textarea
+                  id="paste-doc-content"
+                  rows={3}
+                  disabled={!canWrite || addingToProject}
+                  value={pasteContent}
+                  onChange={(e) => setPasteContent(e.target.value)}
+                  placeholder="Paste architectural decisions, meeting notes, or reversal rationale..."
+                  className="w-full px-3 py-2 text-sm bg-[#FCF5E7] border border-[#DCC6A1] rounded-lg text-[#162019] placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-[#0C3320] disabled:opacity-60"
+                />
+              </div>
+            </div>
+          )}
+        </form>
+      </section>
 
       {/* Project Folder Path Ingestion */}
       <section

@@ -662,6 +662,89 @@ export class PostgresStore {
 
   // --- Write-Through Upsert Methods ---
 
+  public async upsertProject(p: Project): Promise<void> {
+    if (!this.pool || !this.connected) return;
+    await this.pool.query(
+      `INSERT INTO projects (id, name, code, description, dataset_id, restricted_dataset_id, owner_id, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+       ON CONFLICT (id) DO UPDATE SET
+         name = EXCLUDED.name,
+         code = EXCLUDED.code,
+         description = EXCLUDED.description`,
+      [
+        p.id,
+        p.name,
+        p.code,
+        p.description,
+        p.datasetId,
+        p.restrictedDatasetId,
+        p.ownerId,
+        p.createdAt,
+      ],
+    );
+  }
+
+  public async deleteProject(projectId: string): Promise<void> {
+    if (!this.pool || !this.connected) return;
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(
+        `DELETE FROM relations
+         WHERE project_id = $1
+            OR source_doc_id IN (SELECT id FROM source_documents WHERE project_id = $1)
+            OR source_entity_id IN (SELECT id FROM entities WHERE project_id = $1)
+            OR target_entity_id IN (SELECT id FROM entities WHERE project_id = $1)`,
+        [projectId],
+      );
+      await client.query(`DELETE FROM entities WHERE project_id = $1`, [projectId]);
+      await client.query(
+        `DELETE FROM echoes
+         WHERE project_id = $1
+            OR trigger_project_id = $1
+            OR matched_project_id = $1
+            OR matched_doc_id IN (SELECT id FROM source_documents WHERE project_id = $1)`,
+        [projectId],
+      );
+      await client.query(
+        `DELETE FROM conflicts
+         WHERE project_id = $1
+            OR source_doc_a_id IN (SELECT id FROM source_documents WHERE project_id = $1)
+            OR source_doc_b_id IN (SELECT id FROM source_documents WHERE project_id = $1)`,
+        [projectId],
+      );
+      await client.query(
+        `UPDATE memory_units
+         SET superseded_by = NULL, extends_id = NULL
+         WHERE project_id = $1
+            OR source_doc_id IN (SELECT id FROM source_documents WHERE project_id = $1)
+            OR superseded_by IN (SELECT id FROM memory_units WHERE project_id = $1)
+            OR extends_id IN (SELECT id FROM memory_units WHERE project_id = $1)`,
+        [projectId],
+      );
+      await client.query(
+        `DELETE FROM memory_units
+         WHERE project_id = $1
+            OR source_doc_id IN (SELECT id FROM source_documents WHERE project_id = $1)`,
+        [projectId],
+      );
+      await client.query(`DELETE FROM source_documents WHERE project_id = $1`, [projectId]);
+      await client.query(
+        `UPDATE users
+         SET project_ids = array_remove(project_ids, $1)
+         WHERE $1 = ANY(project_ids)`,
+        [projectId],
+      );
+      await client.query(`DELETE FROM projects WHERE id = $1`, [projectId]);
+      await client.query('COMMIT');
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
   public async upsertUser(u: User): Promise<void> {
     if (!this.pool || !this.connected) return;
     await this.pool.query(
