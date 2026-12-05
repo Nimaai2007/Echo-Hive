@@ -29,7 +29,9 @@ services:
 
       # External Neon PostgreSQL connection
       - key: DATABASE_URL
-        sync: false
+        value:"postgresql://neondb_owner:npg_JWUdB5qIHu8k@ep-winter-grass-bib5rup2.c-5.ap-southeast-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require"
+      - key: DATABASE_URL_POOLED
+        value:"postgresql://neondb_owner:npg_JWUdB5qIHu8k@ep-winter-grass-bib5rup2-pooler.c-5.ap-southeast-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require"
 
       # Application security
       - key: JWT_SECRET
