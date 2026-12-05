@@ -1,0 +1,123 @@
+# ==============================================================================
+# Echo Hive — Production & Local Full-Stack Compose
+# Services: UI (port 3000), API (port 8080), Worker, Postgres (pgvector),
+#           and official pinned Cognee service (cognee/cognee:1.6.11, port 8000 internal only)
+# ==============================================================================
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-echohive}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me_in_env}
+      POSTGRES_DB: ${POSTGRES_DB:-echohive}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./db/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+    networks:
+      - backend_internal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-echohive}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Official Cognee service — pinned version tag (no floating :latest/:main),
+  # NOT exposed to host/public network (reachable only by API and worker).
+  cognee:
+    image: cognee/cognee:1.6.11
+    restart: unless-stopped
+    expose:
+      - "8000"
+    environment:
+      ENABLE_BACKEND_ACCESS_CONTROL: "true"
+      DEFAULT_USER_EMAIL: ${COGNEE_ADMIN_EMAIL:-admin@meridian-labs.io}
+      DEFAULT_USER_PASSWORD: ${COGNEE_ADMIN_PASSWORD:?Set COGNEE_ADMIN_PASSWORD in .env}
+      LLM_PROVIDER: ${COGNEE_LLM_PROVIDER:-custom}
+      LLM_ENDPOINT: ${LLM_BASE_URL:-https://api.prod.adaptionlabs.ai/api/v1}
+      LLM_MODEL: ${LLM_MODEL_EXTRACT:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-fastembed}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-sentence-transformers/all-MiniLM-L6-v2}
+      ONTOLOGY_FILE_PATH: /ontologies/echo_hive.ttl
+    volumes:
+      - cognee_storage:/cognee-storage
+      - ./ontology/echo_hive.ttl:/ontologies/echo_hive.ttl:ro
+    networks:
+      - backend_internal
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      PORT: "8080"
+      NODE_ENV: "production"
+      COGNEE_BASE_URL: "http://cognee:8000"
+      DATABASE_URL: "postgresql://${POSTGRES_USER:-echohive}:${POSTGRES_PASSWORD:-change_me_in_env}@postgres:5432/${POSTGRES_DB:-echohive}"
+    ports:
+      - "8080:8080"
+    volumes:
+      - raw_uploads:/app/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+      cognee:
+        condition: service_started
+    networks:
+      - backend_internal
+      - frontend_public
+
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    restart: unless-stopped
+    command: ["npx", "tsx", "scripts/folder_agent.ts"]
+    env_file:
+      - .env
+    environment:
+      API_BASE_URL: "http://api:8080"
+      COGNEE_BASE_URL: "http://cognee:8000"
+      LOCAL_WATCH_DIR: "/app/watched_docs"
+    volumes:
+      - ./watched_docs:/app/watched_docs:ro
+    depends_on:
+      - api
+    networks:
+      - backend_internal
+
+  ui:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    restart: unless-stopped
+    environment:
+      PORT: "3000"
+      NODE_ENV: "production"
+      COGNEE_BASE_URL: "http://cognee:8000"
+    ports:
+      - "3000:3000"
+    depends_on:
+      - api
+    networks:
+      - frontend_public
+      - backend_internal
+
+volumes:
+  postgres_data:
+  cognee_storage:
+  raw_uploads:
+
+networks:
+  backend_internal:
+    internal: true
+  frontend_public:

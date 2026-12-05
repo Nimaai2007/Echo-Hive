@@ -1,0 +1,90 @@
+# Render Blueprint — Deploy Echo Hive API, Worker, Postgres, and Always-On Private Cognee
+# UI deploys separately to Vercel (see deploy/vercel.json).
+services:
+  - type: web
+    name: echo-hive-api
+    runtime: docker
+    dockerfilePath: ./Dockerfile.api
+    plan: standard
+    healthCheckPath: /api/health
+    envVars:
+      - key: PORT
+        value: "8080"
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: echo-hive-db
+          property: connectionString
+      - key: COGNEE_BASE_URL
+        fromService:
+          type: pserv
+          name: echo-hive-cognee
+          property: hostport
+      - key: JWT_SECRET
+        generateValue: true
+      - key: TOKEN_ENCRYPTION_KEY
+        generateValue: true
+      - key: LLM_BASE_URL
+        value: https://api.prod.adaptionlabs.ai/api/v1
+      - key: LLM_API_KEY
+        sync: false
+      - key: LLM_MODEL_EXTRACT
+        sync: false
+      - key: LLM_MODEL_JUDGE
+        sync: false
+      - key: LLM_MODEL_ANSWER
+        sync: false
+      - key: STT_PROVIDER
+        value: huggingface
+      - key: STT_BASE_URL
+        value: https://router.huggingface.co/hf-inference/models
+      - key: STT_MODEL
+        value: Trelis/whisper-small-llm-lingo
+      - key: STT_API_KEY
+        sync: false
+
+  # Private always-on service (NO public internet exposure, persistent disk for Cognee's
+  # SQLite / LanceDB / Kuzu embedded stores — scale-to-zero is intentionally avoided).
+  - type: pserv
+    name: echo-hive-cognee
+    runtime: image
+    image:
+      url: docker.io/cognee/cognee:1.6.11
+    plan: standard
+    disk:
+      name: cognee-storage
+      mountPath: /cognee-storage
+      sizeGB: 20
+    envVars:
+      - key: ENABLE_BACKEND_ACCESS_CONTROL
+        value: "true"
+      - key: DEFAULT_USER_EMAIL
+        value: admin@meridian-labs.io
+      - key: DEFAULT_USER_PASSWORD
+        sync: false
+      - key: LLM_PROVIDER
+        value: custom
+      - key: LLM_ENDPOINT
+        value: https://api.prod.adaptionlabs.ai/api/v1
+      - key: LLM_API_KEY
+        sync: false
+
+  - type: worker
+    name: echo-hive-worker
+    runtime: docker
+    dockerfilePath: ./Dockerfile.api
+    dockerCommand: "npx tsx scripts/folder_agent.ts"
+    plan: starter
+    envVars:
+      - key: API_BASE_URL
+        fromService:
+          type: web
+          name: echo-hive-api
+          property: hostport
+
+databases:
+  - name: echo-hive-db
+    databaseName: echohive
+    user: echohive
+    plan: starter

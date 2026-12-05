@@ -1,0 +1,30 @@
+@prefix eh:   <https://echohive.meridian-labs.io/ontology#> .
+@prefix owl:  <http://www.w3.org/2002/07/owl#> .
+@prefix rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+
+eh:EchoHiveOntology a owl:Ontology ;
+    rdfs:label "Echo Hive Organizational Memory Ontology" ;
+    rdfs:comment "Custom entity and relation schema configured for Cognee cognify extraction." .
+
+# --- Core Entity Classes ---
+eh:Person   a owl:Class ; rdfs:label "person" .
+eh:Project  a owl:Class ; rdfs:label "project" .
+eh:Decision a owl:Class ; rdfs:label "decision" .
+eh:Problem  a owl:Class ; rdfs:label "problem" .
+eh:Solution a owl:Class ; rdfs:label "solution" .
+eh:Deadline a owl:Class ; rdfs:label "deadline" .
+eh:Event    a owl:Class ; rdfs:label "event" .
+eh:Meeting  a owl:Class ; rdfs:label "meeting" .
+eh:File     a owl:Class ; rdfs:label "file" .
+
+# --- Object Properties (Relations) ---
+eh:authoredBy    a owl:ObjectProperty ; rdfs:domain eh:Decision ; rdfs:range eh:Person .
+eh:belongsTo     a owl:ObjectProperty ; rdfs:domain eh:File ;     rdfs:range eh:Project .
+eh:resolves      a owl:ObjectProperty ; rdfs:domain eh:Solution ; rdfs:range eh:Problem .
+eh:supersedes    a owl:ObjectProperty ; rdfs:domain eh:Decision ; rdfs:range eh:Decision .
+eh:contradicts   a owl:ObjectProperty ; rdfs:domain eh:Decision ; rdfs:range eh:Decision .
+eh:blocks        a owl:ObjectProperty ; rdfs:domain eh:Problem ;  rdfs:range eh:Deadline .
+eh:discussedIn   a owl:ObjectProperty ; rdfs:domain eh:Decision ; rdfs:range eh:Meeting .
+eh:recurringIn   a owl:ObjectProperty ; rdfs:domain eh:Problem ;  rdfs:range eh:Project .

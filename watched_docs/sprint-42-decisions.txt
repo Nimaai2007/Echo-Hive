@@ -1,0 +1,6 @@
+Sprint 42 Engineering Architecture Decisions (2026-12-04)
+Owner: Alex Rivera
+
+1. Decision: Standardize all microservice health probes on /healthz returning dependency latency budgets (Postgres, Redis, Cognee adapter) without exposing internal secrets or filesystem paths.
+2. Deadline: Complete security review sign-off for Q4 gateway canary rollout by 2026-12-08 ahead of the production code freeze.
+3. Action: Archive legacy webhook retry worker configs once Beacon PR #418 passes load testing in eu-west-1.

@@ -1,0 +1,424 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import AdmZip from 'adm-zip';
+import { EchoHiveEngine } from './engine';
+import { parseUploadedFile } from './connectors';
+import {
+  decryptSecret,
+  encryptSecret,
+  getAllowedRolesForAclLevel,
+  hashPassword,
+  redactPii,
+  scanForSecrets,
+  sha256,
+  signJwt,
+  validateArchiveEntryPath,
+  verifyJwt,
+  verifyPassword,
+} from './security';
+
+test('Security: password hashing, AES-256-GCM encryption, and JWT round-trip', () => {
+  const hash = hashPassword('EchoHive2026!');
+  assert.equal(verifyPassword('EchoHive2026!', hash), true);
+  assert.equal(verifyPassword('wrong-password', hash), false);
+
+  const enc = encryptSecret('cognee-user-secret-token');
+  assert.notEqual(enc, 'cognee-user-secret-token');
+  assert.equal(decryptSecret(enc), 'cognee-user-secret-token');
+
+  const jwt = signJwt({ id: 'u1', email: 'test@meridian-labs.io', role: 'manager' });
+  const verified = verifyJwt(jwt);
+  assert.ok(verified);
+  assert.equal(verified.sub, 'u1');
+  assert.equal(verified.role, 'manager');
+  assert.equal(verifyJwt(`${jwt}tampered`), null);
+});
+
+test('Security: secret scanning, PII redaction, and ZIP traversal/nested guards', () => {
+  assert.equal(scanForSecrets('.env', 'FOO=bar').safe, false);
+  assert.equal(scanForSecrets('notes.txt', 'API key sk-proj-1234567890abcdefghij').safe, false);
+  assert.equal(scanForSecrets('notes.txt', 'Normal engineering architecture note.').safe, true);
+
+  const pii = redactPii('Contact 555-234-5678 with SSN 123-45-6789 for verification.');
+  assert.equal(pii.redactionCount, 2);
+  assert.ok(pii.redactedText.includes('[REDACTED_SSN]'));
+  assert.ok(pii.redactedText.includes('[REDACTED_PHONE]'));
+
+  assert.equal(validateArchiveEntryPath('../etc/passwd').safe, false);
+  assert.equal(validateArchiveEntryPath('nested/inner.zip').safe, false);
+  assert.equal(validateArchiveEntryPath('docs/adr-01.md').safe, true);
+
+  // Build malicious ZIP with nested archive and verify rejection
+  const zip = new AdmZip();
+  zip.addFile('inner.zip', Buffer.from('PK\x03\x04'));
+  assert.throws(() => parseUploadedFile('bad.zip', zip.toBuffer()), /Nested archive rejected/);
+});
+
+test('DoD #1 & #5: Viewer vs Manager ask same question — Viewer gets zero restricted citations & restricted doc invisible on History', async () => {
+  const eng = new EchoHiveEngine();
+  const viewer = eng.getUserByEmail('priya.viewer@meridian-labs.io')!;
+  const manager = eng.getUserByEmail('elena.manager@meridian-labs.io')!;
+  const admin = eng.getUserByEmail('alex.admin@meridian-labs.io')!;
+  const member = eng.getUserByEmail('marcus.member@meridian-labs.io')!;
+
+  const q = 'What is the Project Chimera NordicLedger acquisition budget and SOC2 penetration audit?';
+  const viewerRes = await eng.answerChatQuery({ user: viewer, question: q });
+  const managerRes = await eng.answerChatQuery({ user: manager, question: q });
+
+  assert.equal(viewerRes.assistantMessage.citations.length, 0);
+  assert.match(viewerRes.assistantMessage.content, /not enough evidence/i);
+
+  assert.ok(managerRes.assistantMessage.citations.length >= 1);
+  assert.ok(managerRes.assistantMessage.citations.some((c) => c.docId === 'doc-sec-01'));
+  assert.match(managerRes.assistantMessage.content, /14\.5M|NordicLedger/i);
+
+  // Verify restricted document is invisible to Viewer across Sources, Chat, and Project History
+  assert.equal(eng.getDocumentsForUser(viewer).some((d) => d.id === 'doc-sec-01'), false);
+  assert.equal(eng.getEchoesForUser(viewer).some((e) => e.matchedDocId === 'doc-sec-01'), false);
+  assert.throws(() => eng.getProjectHistoryForUser(viewer, 'project-chimera'), /Access denied/i);
+  assert.throws(() => eng.getProjectHistoryForUser(viewer, 'project-beacon'), /Access denied/i);
+
+  const viewerAtlas = eng.getProjectHistoryForUser(viewer, 'project-atlas');
+  assert.doesNotMatch(JSON.stringify(viewerAtlas), /NordicLedger|14\.5M|CHM-CRIT-02|doc-sec-01/i);
+
+  // If a Member is granted Chimera project membership, restricted source remains invisible and conf-02 shows ONLY as a locked conflict node
+  eng.updateUserAccess(admin, member.id, {
+    projectIds: ['project-atlas', 'project-beacon', 'project-chimera'],
+  });
+  const memberChimera = eng.getProjectHistoryForUser(member, 'project-chimera');
+  assert.doesNotMatch(JSON.stringify(memberChimera), /NordicLedger|14\.5M|CHM-CRIT-02|doc-sec-01/i);
+  const locked = memberChimera.nodes.find((n) => n.kind === 'locked_conflict');
+  assert.ok(locked);
+  assert.equal(locked.locked, true);
+  assert.match(locked.title, /a conflict exists, request access/i);
+});
+
+test('DoD #2: Uploading a reversal document dims & supersedes old decision on the History lane', async () => {
+  const eng = new EchoHiveEngine();
+  const manager = eng.getUserByEmail('elena.manager@meridian-labs.io')!;
+
+  const content =
+    'ADR-024 Reversal: Supersedes ADR-019 Auth Session Architecture. Project Atlas will now issue hardware-bound FIDO2 WebAuthn passkey sessions instead of rotating refresh cookies due to enterprise compliance requirements.';
+
+  const res = await eng.ingestRecord(manager, {
+    source: 'paste_transcript',
+    uri: 'paste://project-atlas/adr-024',
+    versionHash: sha256(content),
+    author: manager.name,
+    timestamp: '2026-12-05T10:00:00Z',
+    content,
+    acl: getAllowedRolesForAclLevel('public'),
+    aclLevel: 'public',
+    project: 'project-atlas',
+    title: 'ADR-024: Reversal to FIDO2 WebAuthn Passkey Sessions',
+    mimeType: 'text/plain',
+  });
+
+  assert.equal(res.status, 'ingested');
+  assert.ok(res.evolutionActions.some((a) => a.action === 'supersedes' && a.targetId === 'mu-04'));
+
+  const atlasHistory = eng.getProjectHistoryForUser(manager, 'project-atlas');
+  const adr019Node = atlasHistory.nodes.find((n) => n.id === 'mu-04');
+  assert.ok(adr019Node);
+  assert.equal(adr019Node.status, 'superseded');
+  assert.ok(adr019Node.supersededById);
+  assert.ok(
+    atlasHistory.edges.some(
+      (e) => e.type === 'supersedes' && e.fromNodeId === 'mu-04' && e.toNodeId === adr019Node.supersededById,
+    ),
+  );
+});
+
+test('DoD #3, #4, #6 & History Filters: Conflict branch fork/merge, Echo branch + topic link, live probe, and unsupported refusal', async () => {
+  const { DEFAULT_HISTORY_FILTERS, filterHistoryGraph } = await import('../shared/history_filters');
+  const eng = new EchoHiveEngine();
+  const member = eng.getUserByEmail('marcus.member@meridian-labs.io')!;
+  const manager = eng.getUserByEmail('elena.manager@meridian-labs.io')!;
+
+  // DoD #3: Seeded contradiction appears as an open red conflict branch on Atlas History, cross-linked to Echo echo-02
+  const atlasBefore = eng.getProjectHistoryForUser(manager, 'project-atlas');
+  const confNodeBefore = atlasBefore.nodes.find((n) => n.conflictId === 'conf-01');
+  assert.ok(confNodeBefore && confNodeBefore.status === 'open_conflict');
+  assert.ok(atlasBefore.edges.some((e) => e.type === 'conflict_fork' && e.toNodeId === confNodeBefore.id));
+  assert.ok(atlasBefore.edges.some((e) => e.type === 'topic_link'));
+
+  // Filter helper checks (conflicts-only, echoes-only, topic)
+  const conflictsOnly = filterHistoryGraph(atlasBefore.nodes, atlasBefore.edges, {
+    ...DEFAULT_HISTORY_FILTERS,
+    conflictsOnly: true,
+  });
+  assert.ok(conflictsOnly.nodes.every((n) => n.kind === 'conflict' || n.kind === 'locked_conflict'));
+
+  // Resolve conflict as Manager -> branch merges back (resolved_conflict + conflict_merge edge)
+  eng.resolveConflict(manager, 'conf-01', 'Keep 300s TTL for billing endpoints; apply 3600s only to static catalog.', 'mu-05');
+  const atlasAfter = eng.getProjectHistoryForUser(manager, 'project-atlas');
+  const confNodeAfter = atlasAfter.nodes.find((n) => n.conflictId === 'conf-01');
+  assert.equal(confNodeAfter?.status, 'resolved_conflict');
+  assert.equal(confNodeAfter?.resolvedBy, 'Elena Rostova');
+  assert.ok(atlasAfter.edges.some((e) => e.type === 'conflict_merge' && e.fromNodeId === confNodeAfter?.id));
+
+  // DoD #4: Seeded recurring Redis bug appears as an Echo branch on Beacon History with why-explanation and Atlas source link
+  const beaconHist = eng.getProjectHistoryForUser(member, 'project-beacon');
+  const redisEcho = beaconHist.nodes.find((n) => n.echoId === 'echo-01');
+  assert.ok(redisEcho);
+  assert.equal(redisEcho.kind, 'echo');
+  assert.equal(redisEcho.echoMatchedDocId, 'doc-01');
+  assert.ok((redisEcho.echoWhyThisMatters || '').length > 20);
+  assert.ok(beaconHist.edges.some((e) => e.type === 'echo_branch' && e.toNodeId === redisEcho.id));
+
+  // Live Echo probe creates an additional Echo branch on Beacon History without leaking to Viewer on Atlas
+  const probed = await eng.discoverEchoesForTrigger(member, {
+    triggerType: 'problem_box',
+    triggerTitle: 'Webhook workers throwing Redis ETIMEDOUT under burst traffic',
+    triggerText:
+      'Our Beacon worker pool hits maxConnections=10 and stalls with ETIMEDOUT on Redis socket acquisition during high-throughput bursts.',
+    triggerProjectId: 'project-beacon',
+  });
+  assert.ok(probed.length >= 1);
+  assert.ok(probed.some((e) => e.matchedDocId === 'doc-01'));
+  const viewer = eng.getUserByEmail('priya.viewer@meridian-labs.io')!;
+  const viewerAtlasAfterProbe = eng.getProjectHistoryForUser(viewer, 'project-atlas');
+  assert.doesNotMatch(
+    JSON.stringify(viewerAtlasAfterProbe),
+    /Webhook workers throwing Redis ETIMEDOUT under burst traffic/i,
+  );
+
+  // DoD #6: Unsupported question returns "Not enough evidence"
+  const unsupported = await eng.answerChatQuery({
+    user: member,
+    question: 'What is the serial number of the third-floor espresso machine?',
+  });
+  assert.match(unsupported.assistantMessage.content, /not enough evidence/i);
+  assert.equal(unsupported.assistantMessage.citations.length, 0);
+});
+
+test('STT Adapter: Hugging Face Trelis/whisper-small-llm-lingo validation, endpoint routing & cold-start retry', async () => {
+  const { buildSttEndpointUrl, SttClient, SttProviderError, validateAudioFile } = await import('./stt_client');
+
+  assert.equal(validateAudioFile('standup.mp3', 1024).contentType, 'audio/mpeg');
+  assert.throws(() => validateAudioFile('malware.exe', 1024), SttProviderError);
+  assert.throws(() => validateAudioFile('empty.wav', 0), SttProviderError);
+
+  const hfUrl = buildSttEndpointUrl({
+    provider: 'huggingface',
+    baseUrl: 'https://router.huggingface.co/hf-inference/models',
+    apiKey: 'hf_test_token',
+    model: 'Trelis/whisper-small-llm-lingo',
+    timeoutMs: 10000,
+  });
+  assert.equal(
+    hfUrl,
+    'https://router.huggingface.co/hf-inference/models/Trelis/whisper-small-llm-lingo',
+  );
+
+  // Save/restore env vars for isolated test
+  const prev = {
+    STT_PROVIDER: process.env.STT_PROVIDER,
+    STT_BASE_URL: process.env.STT_BASE_URL,
+    STT_API_KEY: process.env.STT_API_KEY,
+    STT_MODEL: process.env.STT_MODEL,
+  };
+  try {
+    process.env.STT_PROVIDER = 'huggingface';
+    process.env.STT_BASE_URL = 'https://router.huggingface.co/hf-inference/models';
+    process.env.STT_API_KEY = 'hf_test_only';
+    process.env.STT_MODEL = 'Trelis/whisper-small-llm-lingo';
+
+    const client = new SttClient();
+    assert.equal(client.isConfigured(), true);
+
+    let calls = 0;
+    const mockFetch: typeof fetch = async (input, init) => {
+      calls++;
+      assert.equal(
+        String(input),
+        'https://router.huggingface.co/hf-inference/models/Trelis/whisper-small-llm-lingo',
+      );
+      const headers = init?.headers as Record<string, string>;
+      assert.equal(headers['Content-Type'], 'audio/wav');
+      if (calls === 1) {
+        return new Response(JSON.stringify({ estimated_time: 1 }), { status: 503 });
+      }
+      return new Response(
+        JSON.stringify({ text: 'Decision: keep 5-minute TTL on billing endpoints.' }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    };
+
+    const out = await client.transcribeAudio('sync.wav', Buffer.from('RIFFdemo'), mockFetch);
+    assert.equal(calls, 2);
+    assert.equal(out.model, 'Trelis/whisper-small-llm-lingo');
+    assert.equal(out.text, 'Decision: keep 5-minute TTL on billing endpoints.');
+  } finally {
+    for (const [k, v] of Object.entries(prev)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  }
+});
+
+test('Folder Ingestion: path confinement, symlink escape blocking, recursive scan, secret guard & hash deduplication', async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const { FolderIngestError, resolveConfinedFolderPath, scanFolderForIngestion } = await import(
+    './folder_ingest'
+  );
+
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'echohive-folder-test-'));
+  const outsideDir = fs.mkdtempSync(path.join(os.tmpdir(), 'echohive-outside-'));
+  try {
+    const projectDir = path.join(tmpRoot, 'sample_project');
+    const nestedDir = path.join(projectDir, 'docs');
+    const ignoredDir = path.join(projectDir, 'node_modules', 'pkg');
+    fs.mkdirSync(nestedDir, { recursive: true });
+    fs.mkdirSync(ignoredDir, { recursive: true });
+
+    fs.writeFileSync(
+      path.join(projectDir, 'architecture.md'),
+      'Decision: Use Postgres advisory locks for batch migrations on Project Atlas.',
+    );
+    fs.writeFileSync(
+      path.join(nestedDir, 'config.yaml'),
+      'service: atlas-gateway\ncache_ttl_seconds: 300\n',
+    );
+    fs.writeFileSync(path.join(projectDir, '.env'), 'SECRET_KEY=supersecretvalue12345\n');
+    fs.writeFileSync(path.join(projectDir, 'image.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+    fs.writeFileSync(path.join(ignoredDir, 'ignored.md'), 'Should never be scanned.');
+
+    // Symlink pointing outside tmpRoot must be blocked/skipped
+    const outsideSecret = path.join(outsideDir, 'outside.txt');
+    fs.writeFileSync(outsideSecret, 'Top secret outside workspace');
+    fs.symlinkSync(outsideSecret, path.join(projectDir, 'escape-link.txt'));
+    fs.symlinkSync(outsideDir, path.join(tmpRoot, 'escape-dir'));
+
+    // Reject path traversal & outside absolute paths & symlinked root escape
+    assert.throws(
+      () => resolveConfinedFolderPath('../../etc', tmpRoot),
+      (err: unknown) => err instanceof FolderIngestError && err.statusCode === 403,
+    );
+    assert.throws(
+      () => resolveConfinedFolderPath(outsideDir, tmpRoot),
+      (err: unknown) => err instanceof FolderIngestError && err.statusCode === 403,
+    );
+    assert.throws(
+      () => resolveConfinedFolderPath('escape-dir', tmpRoot),
+      (err: unknown) => err instanceof FolderIngestError && err.statusCode === 403,
+    );
+
+    const scan = scanFolderForIngestion('sample_project', { allowedRoot: tmpRoot });
+    assert.equal(scan.displayPath, 'sample_project');
+    assert.equal(scan.files.length, 2);
+    assert.ok(scan.files.some((f) => f.relativePath === 'sample_project/architecture.md'));
+    assert.ok(scan.files.some((f) => f.relativePath === 'sample_project/docs/config.yaml'));
+    assert.equal(scan.blockedFiles.length, 1);
+    assert.equal(scan.blockedFiles[0].relativePath, 'sample_project/.env');
+    assert.equal(scan.skippedUnsupported, 1); // image.png
+    assert.equal(scan.skippedUnsafeSymlinks, 1); // escape-link.txt
+
+    // Ingest discovered files into engine and verify deduplication on re-run
+    const eng = new EchoHiveEngine();
+    const manager = eng.getUserByEmail('elena.manager@meridian-labs.io')!;
+    const viewer = eng.getUserByEmail('priya.viewer@meridian-labs.io')!;
+
+    for (const file of scan.files) {
+      const first = await eng.ingestRecord(manager, {
+        source: 'local_folder',
+        uri: `file:///${file.relativePath}`,
+        versionHash: sha256(file.content),
+        author: manager.name,
+        timestamp: file.mtimeIso,
+        content: file.content,
+        acl: getAllowedRolesForAclLevel('public'),
+        aclLevel: 'public',
+        project: 'project-atlas',
+        title: file.relativePath,
+        mimeType: file.mimeType,
+      });
+      assert.equal(first.status, 'ingested');
+
+      const second = await eng.ingestRecord(manager, {
+        source: 'local_folder',
+        uri: `file:///${file.relativePath}`,
+        versionHash: sha256(file.content),
+        author: manager.name,
+        timestamp: file.mtimeIso,
+        content: file.content,
+        acl: getAllowedRolesForAclLevel('public'),
+        aclLevel: 'public',
+        project: 'project-atlas',
+        title: file.relativePath,
+        mimeType: file.mimeType,
+      });
+      assert.equal(second.status, 'skipped_unchanged');
+    }
+
+    // Viewer cannot ingest folder files
+    await assert.rejects(
+      () =>
+        eng.ingestRecord(viewer, {
+          source: 'local_folder',
+          uri: 'file:///sample_project/architecture.md',
+          versionHash: sha256('viewer attempt'),
+          author: viewer.name,
+          timestamp: new Date().toISOString(),
+          content: 'Viewer should not write',
+          acl: getAllowedRolesForAclLevel('public'),
+          aclLevel: 'public',
+          project: 'project-atlas',
+          title: 'viewer-attempt.md',
+          mimeType: 'text/markdown',
+        }),
+      /Access denied/i,
+    );
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+    fs.rmSync(outsideDir, { recursive: true, force: true });
+  }
+});
+
+test('Multi-Decision Extraction: single meeting document yields multiple distinct decisions and independent evolution actions', async () => {
+  const eng = new EchoHiveEngine();
+  const manager = eng.getUserByEmail('elena.manager@meridian-labs.io')!;
+
+  const transcript = [
+    'Atlas Architecture Sync — Dec 5, 2026',
+    'Attendees: Alex Rivera, Elena Rostova, Marcus Chen',
+    '',
+    '1. Decision: Supersedes ADR-019 Auth Session Architecture — Project Atlas will adopt hardware-bound FIDO2 WebAuthn passkey sessions instead of rotating refresh cookies to meet enterprise compliance.',
+    '2. Decision: Migrate outbound billing event webhooks to SQS FIFO queues to guarantee per-tenant delivery ordering.',
+    '3. Deadline: Complete load testing and deprecate legacy v1 GraphQL endpoints by 2026-12-20.',
+  ].join('\n');
+
+  const res = await eng.ingestRecord(manager, {
+    source: 'paste_transcript',
+    uri: 'paste://project-atlas/arch-sync-2026-12-05',
+    versionHash: sha256(transcript),
+    author: manager.name,
+    timestamp: '2026-12-05T11:00:00Z',
+    content: transcript,
+    acl: getAllowedRolesForAclLevel('public'),
+    aclLevel: 'public',
+    project: 'project-atlas',
+    title: 'Atlas Architecture Sync — Dec 5',
+    mimeType: 'text/plain',
+  });
+
+  assert.equal(res.status, 'ingested');
+  assert.equal(res.extractedUnits.length, 3);
+  assert.ok(res.extractedUnits.every((u) => u.sourceDocId === res.document?.id));
+  assert.equal(res.extractedUnits.filter((u) => u.type === 'decision').length, 2);
+  assert.equal(res.extractedUnits.filter((u) => u.type === 'deadline').length, 1);
+
+  // First decision supersedes ADR-019 (mu-04) while second & third remain active independent nodes
+  assert.ok(res.evolutionActions.some((a) => a.action === 'supersedes' && a.targetId === 'mu-04'));
+
+  const history = eng.getProjectHistoryForUser(manager, 'project-atlas');
+  const createdIds = new Set(res.extractedUnits.map((u) => u.id));
+  const nodesInHistory = history.nodes.filter((n) => createdIds.has(n.id));
+  assert.equal(nodesInHistory.length, 3);
+  assert.equal(history.nodes.find((n) => n.id === 'mu-04')?.status, 'superseded');
+});
+
+
+
