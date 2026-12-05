@@ -1,0 +1,35 @@
+
+# Echo Hive — Free Deployment
+# API: Render Free
+# Database: Neon Free PostgreSQL
+# Frontend: Vercel
+#
+# Cognee REST service is disabled.
+# Echo Hive uses its local hybrid fallback for retrieval.
+
+services:
+  - type: web
+    name: echo-hive-api
+    runtime: node
+    plan: free
+
+    buildCommand: npm install --include=dev && npm run build
+    startCommand: npm start
+
+    healthCheckPath: /api/health
+
+    envVars:
+      - key: NODE_ENV
+        value: production
+
+      - key: DATABASE_URL
+        sync: false
+
+      - key: JWT_SECRET
+        generateValue: true
+
+      - key: TOKEN_ENCRYPTION_KEY
+        generateValue: true
+
+      - key: COGNEE_BASE_URL
+        value: http://127.0.0.1:9
