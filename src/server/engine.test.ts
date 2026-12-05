@@ -1120,6 +1120,112 @@ test('Project Management: createProject and removeProject enforce RBAC and casca
   assert.equal(manager.projectIds.includes(created.id), false);
 });
 
+test('Knowledge Graph: enriches links, sourceDocs metadata, clustered bounds, and strict RBAC', async () => {
+  const eng = new EchoHiveEngine();
+  const manager = eng.getUserByEmail('elena.manager@meridian-labs.io')!;
+  const viewer = eng.getUserByEmail('priya.viewer@meridian-labs.io')!;
+
+  const managerGraph = await eng.getKnowledgeGraphForUser(manager, 'all');
+  const connectedIds = new Set<string>();
+  for (const edge of managerGraph.edges) {
+    connectedIds.add(edge.source);
+    connectedIds.add(edge.target);
+  }
+
+  // Every visible seeded entity should have at least one relationship (no orphan islands)
+  for (const node of managerGraph.nodes) {
+    assert.ok(connectedIds.has(node.id), `Expected node ${node.id} (${node.label}) to be connected`);
+  }
+
+  // Previously disconnected Atlas decision/deadline entities must now connect to Project Atlas
+  assert.ok(
+    managerGraph.edges.some(
+      (e) =>
+        (e.source === 'ent-proj-atlas' && e.target === 'ent-dec-cache') ||
+        (e.source === 'ent-dec-cache' && e.target === 'ent-proj-atlas'),
+    ),
+  );
+  assert.ok(
+    managerGraph.edges.some(
+      (e) =>
+        (e.source === 'ent-proj-atlas' && e.target === 'ent-dl-cutover') ||
+        (e.source === 'ent-dl-cutover' && e.target === 'ent-proj-atlas'),
+    ),
+  );
+
+  const cacheNode = managerGraph.nodes.find((n) => n.id === 'ent-dec-cache');
+  assert.ok(cacheNode?.sourceDocs && cacheNode.sourceDocs.length >= 2);
+  assert.ok(cacheNode.description && cacheNode.description.length > 0);
+
+  // Atlas-only filter should keep layout coordinates strictly inside safe bounds and omit Org Public hub
+  const atlasGraph = await eng.getKnowledgeGraphForUser(manager, 'project-atlas');
+  assert.equal(atlasGraph.nodes.some((n) => n.id === 'ent-proj-org-public'), false);
+  const positioned = computeKnowledgeGraphLayout(atlasGraph.nodes, atlasGraph.edges, 960, 560);
+  for (const pos of positioned) {
+    assert.ok(Number.isFinite(pos.x) && pos.x >= 40 && pos.x <= 920);
+    assert.ok(Number.isFinite(pos.y) && pos.y >= 40 && pos.y <= 520);
+  }
+
+  // Full seeded manager graph should use canvas width well instead of bunching in a narrow clump
+  const fullLayout = computeKnowledgeGraphLayout(managerGraph.nodes, managerGraph.edges, 1220, 740);
+  const xs = fullLayout.map((n) => n.x);
+  const ys = fullLayout.map((n) => n.y);
+  assert.ok(Math.max(...xs) - Math.min(...xs) >= 650);
+  assert.ok(Math.max(...ys) - Math.min(...ys) >= 420);
+  for (let i = 0; i < fullLayout.length; i++) {
+    for (let j = i + 1; j < fullLayout.length; j++) {
+      const dist = Math.hypot(fullLayout[j].x - fullLayout[i].x, fullLayout[j].y - fullLayout[i].y);
+      assert.ok(
+        dist >= 95,
+        `Expected nodes ${fullLayout[i].id} and ${fullLayout[j].id} to maintain clear spacing (${dist.toFixed(1)}px)`,
+      );
+    }
+  }
+
+  // Creating a project + ingesting a record builds connected entities with rich sourceDocs
+  const nova = eng.createProject(manager, {
+    name: 'Project Vega',
+    code: 'VEG',
+    description: 'Real-time graph indexing service.',
+  });
+  const docContent =
+    'Nightly ETL stalled with 8 workers; raise ETL worker count to 16 to resolve throughput bottleneck.';
+  await eng.ingestRecord(manager, {
+    source: 'paste_transcript',
+    uri: 'paste://project-vega/etl-fix',
+    versionHash: sha256(docContent),
+    author: manager.name,
+    timestamp: '2026-12-06T03:00:00Z',
+    content: docContent,
+    acl: getAllowedRolesForAclLevel('public'),
+    aclLevel: 'public',
+    project: nova.id,
+    title: 'Vega ETL Worker Scaling Decision',
+    mimeType: 'text/plain',
+  });
+
+  const vegaGraph = await eng.getKnowledgeGraphForUser(manager, nova.id);
+  const vegaHub = vegaGraph.nodes.find((n) => n.id === `ent-proj-${nova.id}`);
+  assert.ok(vegaHub);
+  assert.ok(vegaGraph.nodes.length >= 2);
+  assert.ok(vegaGraph.edges.length >= 1);
+
+  const vegaConnected = new Set<string>();
+  for (const e of vegaGraph.edges) {
+    vegaConnected.add(e.source);
+    vegaConnected.add(e.target);
+  }
+  for (const n of vegaGraph.nodes) {
+    assert.ok(vegaConnected.has(n.id), `Expected ingested Vega node ${n.id} to be connected`);
+  }
+
+  // Viewer still cannot see restricted nodes or manager-created Project Vega
+  const viewerGraph = await eng.getKnowledgeGraphForUser(viewer, 'all');
+  const serializedViewer = JSON.stringify(viewerGraph);
+  assert.equal(/NordicLedger|14\.5M|project-chimera|project-beacon|project-vega/i.test(serializedViewer), false);
+});
+
+
 
 
 

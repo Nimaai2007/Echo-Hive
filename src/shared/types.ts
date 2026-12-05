@@ -460,6 +460,13 @@ export interface KnowledgeGraphNode {
   datasetId?: string;
   description?: string;
   sourceDocIds: string[];
+  sourceDocs?: Array<{
+    id: string;
+    title: string;
+    source: SourceDocument['source'];
+    timestamp: string;
+    aclLevel: AclLevel;
+  }>;
   aclLevel?: AclLevel;
 }
 

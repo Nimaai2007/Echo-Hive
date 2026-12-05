@@ -144,6 +144,7 @@ export class PostgresStore {
       `ALTER TABLE echoes ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()`,
       `ALTER TABLE chat_sessions ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()`,
       `ALTER TABLE audit_logs ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()`,
+      `ALTER TABLE entities ADD COLUMN IF NOT EXISTS description TEXT`,
     ];
 
     for (const stmt of migrations) {
@@ -448,6 +449,7 @@ export class PostgresStore {
         aclRoles: r.acl_roles as Role[],
         aclLevel: r.acl_level as AclLevel,
         sourceDocIds: r.source_doc_ids || [],
+        description: r.description || undefined,
       })),
       relations: relRes.rows.map((r) => ({
         id: r.id,
@@ -942,10 +944,22 @@ export class PostgresStore {
   public async upsertEntity(e: GraphEntity): Promise<void> {
     if (!this.pool || !this.connected) return;
     await this.pool.query(
-      `INSERT INTO entities (id, name, type, email, project_id, acl_roles, acl_level, source_doc_ids)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
-       ON CONFLICT (id) DO UPDATE SET source_doc_ids = EXCLUDED.source_doc_ids`,
-      [e.id, e.name, e.type, e.email ?? null, e.projectId, e.aclRoles, e.aclLevel, e.sourceDocIds],
+      `INSERT INTO entities (id, name, type, email, project_id, acl_roles, acl_level, source_doc_ids, description)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+       ON CONFLICT (id) DO UPDATE SET
+         source_doc_ids = EXCLUDED.source_doc_ids,
+         description = COALESCE(EXCLUDED.description, entities.description)`,
+      [
+        e.id,
+        e.name,
+        e.type,
+        e.email ?? null,
+        e.projectId,
+        e.aclRoles,
+        e.aclLevel,
+        e.sourceDocIds,
+        e.description ?? null,
+      ],
     );
   }
 

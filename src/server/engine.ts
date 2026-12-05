@@ -489,41 +489,207 @@ export class EchoHiveEngine {
     };
   }
 
+  private ensureProjectGraphEntity(doc: SourceDocument): GraphEntity {
+    let projectEnt = this.entities.find(
+      (e) => e.type === 'project' && e.projectId === doc.projectId,
+    );
+    if (!projectEnt) {
+      const proj = this.projects.find((p) => p.id === doc.projectId);
+      const isOrgPublic = doc.projectId === 'org-public';
+      projectEnt = {
+        id: isOrgPublic ? 'ent-proj-org-public' : `ent-proj-${doc.projectId}`,
+        name: proj?.name || (isOrgPublic ? 'Org Public' : doc.projectId),
+        type: 'project',
+        projectId: doc.projectId,
+        aclRoles: isOrgPublic
+          ? ['admin', 'manager', 'member', 'viewer']
+          : [...doc.aclRoles],
+        aclLevel: isOrgPublic
+          ? 'public'
+          : doc.aclLevel === 'restricted' && doc.aclRoles.includes('manager')
+            ? 'restricted'
+            : doc.aclLevel,
+        sourceDocIds: [doc.id],
+        description: proj?.description || `Knowledge hub for ${proj?.name || doc.projectId}.`,
+      };
+      this.entities.push(projectEnt);
+      this.persistAsync(dbStore.upsertEntity(projectEnt), 'entity_project_hub');
+    } else if (!projectEnt.sourceDocIds.includes(doc.id)) {
+      projectEnt.sourceDocIds.push(doc.id);
+      this.persistAsync(dbStore.upsertEntity(projectEnt), 'entity_project_doc');
+    }
+    return projectEnt;
+  }
+
+  private addRelationIfMissing(params: {
+    sourceEntityId: string;
+    targetEntityId: string;
+    relation: string;
+    projectId: string;
+    aclRoles: Role[];
+    aclLevel: AclLevel;
+    sourceDocId: string;
+  }): void {
+    if (params.sourceEntityId === params.targetEntityId) return;
+    const exists = this.relations.some(
+      (r) =>
+        r.sourceEntityId === params.sourceEntityId &&
+        r.targetEntityId === params.targetEntityId &&
+        r.relation === params.relation,
+    );
+    if (exists) return;
+
+    const newRel: GraphRelation = {
+      id: `rel-${crypto.randomUUID().slice(0, 8)}`,
+      ...params,
+    };
+    this.relations.push(newRel);
+    this.persistAsync(dbStore.upsertRelation(newRel), 'relation');
+  }
+
   private upsertEntitiesForUnit(doc: SourceDocument, unit: MemoryUnit): void {
     const unitEntityId = `ent-${unit.id}`;
     const entityType: GraphEntity['type'] =
       unit.type === 'project_update' ? 'file' : unit.type;
 
-    const newEnt: GraphEntity = {
-      id: unitEntityId,
-      name: unit.title.slice(0, 60),
-      type: entityType,
-      projectId: doc.projectId,
-      aclRoles: [...doc.aclRoles],
-      aclLevel: doc.aclLevel,
-      sourceDocIds: [doc.id],
-      description: unit.summary.slice(0, 180),
-    };
-    this.entities.push(newEnt);
-    this.persistAsync(dbStore.upsertEntity(newEnt), 'entity');
-
-    const projectEnt = this.entities.find(
-      (e) => e.type === 'project' && e.projectId === doc.projectId,
-    );
-    if (projectEnt) {
-      const strict = strictestAcl(projectEnt, doc);
-      const newRel: GraphRelation = {
-        id: `rel-${crypto.randomUUID().slice(0, 8)}`,
-        sourceEntityId: projectEnt.id,
-        targetEntityId: unitEntityId,
-        relation: unit.type === 'decision' ? 'DECIDED' : unit.type === 'problem' ? 'REPORTED' : 'DOCUMENTED',
+    const existingEnt = this.entities.find((e) => e.id === unitEntityId);
+    if (!existingEnt) {
+      const newEnt: GraphEntity = {
+        id: unitEntityId,
+        name: unit.title.slice(0, 90),
+        type: entityType,
         projectId: doc.projectId,
-        aclRoles: strict.aclRoles,
-        aclLevel: strict.aclLevel,
-        sourceDocId: doc.id,
+        aclRoles: [...doc.aclRoles],
+        aclLevel: doc.aclLevel,
+        sourceDocIds: [doc.id],
+        description: unit.summary.slice(0, 280),
       };
-      this.relations.push(newRel);
-      this.persistAsync(dbStore.upsertRelation(newRel), 'relation');
+      this.entities.push(newEnt);
+      this.persistAsync(dbStore.upsertEntity(newEnt), 'entity');
+    }
+
+    const projectEnt = this.ensureProjectGraphEntity(doc);
+    const strictProj = strictestAcl(projectEnt, doc);
+    const projRelation =
+      unit.type === 'decision'
+        ? 'DECIDED'
+        : unit.type === 'problem'
+          ? 'REPORTED'
+          : unit.type === 'solution'
+            ? 'SOLVED_IN'
+            : unit.type === 'deadline'
+              ? 'HAS_DEADLINE'
+              : 'DOCUMENTED';
+
+    this.addRelationIfMissing({
+      sourceEntityId: projectEnt.id,
+      targetEntityId: unitEntityId,
+      relation: projRelation,
+      projectId: doc.projectId,
+      aclRoles: strictProj.aclRoles,
+      aclLevel: strictProj.aclLevel,
+      sourceDocId: doc.id,
+    });
+
+    // Link author / owner person entity if available
+    const ownerName = (unit.owner || doc.author.replace(/<[^>]+>/g, '')).trim().toLowerCase();
+    const personEnt = this.entities.find(
+      (e) =>
+        e.type === 'person' &&
+        (e.name.toLowerCase() === ownerName ||
+          (e.email && doc.author.toLowerCase().includes(e.email.toLowerCase()))),
+    );
+    if (personEnt) {
+      if (!personEnt.sourceDocIds.includes(doc.id)) {
+        personEnt.sourceDocIds.push(doc.id);
+        this.persistAsync(dbStore.upsertEntity(personEnt), 'entity_person_doc');
+      }
+      this.addRelationIfMissing({
+        sourceEntityId: personEnt.id,
+        targetEntityId: unitEntityId,
+        relation: unit.type === 'decision' ? 'AUTHORED' : 'OWNED',
+        projectId: doc.projectId,
+        aclRoles: [...doc.aclRoles],
+        aclLevel: doc.aclLevel,
+        sourceDocId: doc.id,
+      });
+    }
+
+    // Link extends / supersedes relations
+    if (unit.extendsId) {
+      const targetId = `ent-${unit.extendsId}`;
+      const targetUnit = this.memoryUnits.find((u) => u.id === unit.extendsId);
+      if (targetUnit && this.entities.some((e) => e.id === targetId)) {
+        const strictLink = strictestAcl(targetUnit, unit);
+        this.addRelationIfMissing({
+          sourceEntityId: unitEntityId,
+          targetEntityId: targetId,
+          relation: 'EXTENDS',
+          projectId: doc.projectId,
+          aclRoles: strictLink.aclRoles,
+          aclLevel: strictLink.aclLevel,
+          sourceDocId: doc.id,
+        });
+      }
+    }
+
+    for (const prevUnit of this.memoryUnits) {
+      if (prevUnit.supersededBy === unit.id) {
+        const prevEntId = `ent-${prevUnit.id}`;
+        if (this.entities.some((e) => e.id === prevEntId)) {
+          const strictLink = strictestAcl(prevUnit, unit);
+          this.addRelationIfMissing({
+            sourceEntityId: unitEntityId,
+            targetEntityId: prevEntId,
+            relation: 'SUPERSEDES',
+            projectId: doc.projectId,
+            aclRoles: strictLink.aclRoles,
+            aclLevel: strictLink.aclLevel,
+            sourceDocId: doc.id,
+          });
+        }
+      }
+    }
+
+    // Link sibling units extracted from the same document
+    const sameDocUnits = this.memoryUnits.filter(
+      (u) => u.id !== unit.id && u.sourceDocId === doc.id,
+    );
+    for (const sibling of sameDocUnits.slice(0, 3)) {
+      const sibEntId = `ent-${sibling.id}`;
+      if (!this.entities.some((e) => e.id === sibEntId)) continue;
+      const strictLink = strictestAcl(sibling, unit);
+      if (sibling.type === 'problem' && unit.type === 'solution') {
+        this.addRelationIfMissing({
+          sourceEntityId: unitEntityId,
+          targetEntityId: sibEntId,
+          relation: 'RESOLVES',
+          projectId: doc.projectId,
+          aclRoles: strictLink.aclRoles,
+          aclLevel: strictLink.aclLevel,
+          sourceDocId: doc.id,
+        });
+      } else if (sibling.type === 'problem' && unit.type === 'decision') {
+        this.addRelationIfMissing({
+          sourceEntityId: unitEntityId,
+          targetEntityId: sibEntId,
+          relation: 'ADDRESSES',
+          projectId: doc.projectId,
+          aclRoles: strictLink.aclRoles,
+          aclLevel: strictLink.aclLevel,
+          sourceDocId: doc.id,
+        });
+      } else {
+        this.addRelationIfMissing({
+          sourceEntityId: sibEntId,
+          targetEntityId: unitEntityId,
+          relation: 'RELATED_TO',
+          projectId: doc.projectId,
+          aclRoles: strictLink.aclRoles,
+          aclLevel: strictLink.aclLevel,
+          sourceDocId: doc.id,
+        });
+      }
     }
   }
 
@@ -1421,8 +1587,11 @@ export class EchoHiveEngine {
 
     // Seamless ACL-filtered local graph fallback (works on Render Free where Cognee is disabled)
     const internal = this.getInternalGraphForUser(user);
-    let entities = internal.entities;
-    let relations = internal.relations;
+    const allAccessibleDocs = this.getDocumentsForUser(user);
+    const accessibleDocMap = new Map(allAccessibleDocs.map((d) => [d.id, d]));
+
+    let entities = internal.entities.map((e) => ({ ...e, sourceDocIds: [...e.sourceDocIds] }));
+    let relations = internal.relations.map((r) => ({ ...r }));
 
     if (projectId && projectId !== 'all') {
       const projectEntityIds = new Set(
@@ -1442,15 +1611,246 @@ export class EchoHiveEngine {
       entities = entities.filter((e) => referencedIds.has(e.id));
     }
 
-    const nodes: KnowledgeGraphNode[] = entities.map((e) => ({
-      id: e.id,
-      label: e.name,
-      type: e.type,
-      projectId: e.projectId,
-      description: e.description,
-      sourceDocIds: e.sourceDocIds,
-      aclLevel: e.aclLevel,
-    }));
+    // Dynamic ACL-safe link & description enrichment so ingested or hydrated entities never appear orphaned
+    const entityById = new Map(entities.map((e) => [e.id, e]));
+    const projectHubByProjId = new Map<string, GraphEntity>();
+    for (const e of entities) {
+      if (e.type === 'project') {
+        projectHubByProjId.set(e.projectId, e);
+      }
+    }
+
+    // Ensure every project referenced by visible non-person entities has a visible project hub
+    const visibleProjectIds = new Set(
+      entities.filter((e) => e.type !== 'person').map((e) => e.projectId),
+    );
+    for (const pid of visibleProjectIds) {
+      if (projectHubByProjId.has(pid)) continue;
+      if (pid === 'org-public') {
+        const orgHub: GraphEntity = {
+          id: 'ent-proj-org-public',
+          name: 'Org Public',
+          type: 'project',
+          projectId: 'org-public',
+          aclRoles: ['admin', 'manager', 'member', 'viewer'],
+          aclLevel: 'public',
+          sourceDocIds: [],
+          description: 'Organization-wide engineering policies and shared handbooks.',
+        };
+        entities.push(orgHub);
+        entityById.set(orgHub.id, orgHub);
+        projectHubByProjId.set('org-public', orgHub);
+      } else {
+        const proj = accessibleProjects.find((p) => p.id === pid);
+        if (proj) {
+          const hub: GraphEntity = {
+            id: `ent-proj-${proj.id}`,
+            name: proj.name,
+            type: 'project',
+            projectId: proj.id,
+            aclRoles: ['admin', 'manager', 'member', 'viewer'],
+            aclLevel: 'public',
+            sourceDocIds: [],
+            description: proj.description,
+          };
+          entities.push(hub);
+          entityById.set(hub.id, hub);
+          projectHubByProjId.set(proj.id, hub);
+        }
+      }
+    }
+
+    const existingEdgeKeys = new Set<string>(
+      relations.map((r) => `${r.sourceEntityId}->${r.targetEntityId}`),
+    );
+    const appendDynamicEdge = (
+      sourceId: string,
+      targetId: string,
+      label: string,
+      projId: string,
+      docId: string,
+    ) => {
+      if (sourceId === targetId) return;
+      if (!entityById.has(sourceId) || !entityById.has(targetId)) return;
+      if (existingEdgeKeys.has(`${sourceId}->${targetId}`) || existingEdgeKeys.has(`${targetId}->${sourceId}`)) {
+        return;
+      }
+      existingEdgeKeys.add(`${sourceId}->${targetId}`);
+      relations.push({
+        id: `rel-dyn-${relations.length + 1}`,
+        sourceEntityId: sourceId,
+        targetEntityId: targetId,
+        relation: label,
+        projectId: projId,
+        aclRoles: [...user.role === 'admin' ? ['admin'] : [user.role]] as Role[],
+        aclLevel: 'public',
+        sourceDocId: docId,
+      });
+    };
+
+    // Link each visible project hub to its owner person entity when visible
+    for (const [pid, hub] of projectHubByProjId.entries()) {
+      const proj = accessibleProjects.find((p) => p.id === pid);
+      const ownerUser = proj ? this.users.find((u) => u.id === proj.ownerId) : undefined;
+      if (!ownerUser || !proj) continue;
+      const ownerEnt = entities.find(
+        (p) =>
+          p.type === 'person' &&
+          (p.name.toLowerCase() === ownerUser.name.toLowerCase() ||
+            (p.email && p.email.toLowerCase() === ownerUser.email.toLowerCase())),
+      );
+      if (ownerEnt) {
+        appendDynamicEdge(ownerEnt.id, hub.id, 'MANAGES', proj.id, hub.sourceDocIds[0] || '');
+      }
+    }
+
+    const accessibleUnits = this.memoryUnits.filter(
+      (u) => canUserAccessResource(user, u) && accessibleDocMap.has(u.sourceDocId),
+    );
+    const unitById = new Map(accessibleUnits.map((u) => [u.id, u]));
+
+    // 1. Link unit entities to their project hub, author/owner, extends/supersedes, and same-doc peers
+    const entitiesByDocId = new Map<string, GraphEntity[]>();
+    for (const ent of entities) {
+      for (const docId of ent.sourceDocIds) {
+        const list = entitiesByDocId.get(docId) || [];
+        list.push(ent);
+        entitiesByDocId.set(docId, list);
+      }
+    }
+
+    for (const ent of entities) {
+      if (ent.type === 'project') continue;
+      const unitId = ent.id.startsWith('ent-') ? ent.id.slice(4) : '';
+      const unit = unitId ? unitById.get(unitId) : undefined;
+      const primaryDoc = ent.sourceDocIds.map((id) => accessibleDocMap.get(id)).find(Boolean);
+
+      if (unit && !ent.description) {
+        ent.description = unit.summary;
+      } else if (!ent.description && primaryDoc) {
+        ent.description = primaryDoc.content.slice(0, 220);
+      }
+
+      const hub = projectHubByProjId.get(ent.projectId);
+      if (hub && ent.type !== 'person') {
+        const relLabel =
+          ent.type === 'decision'
+            ? 'DECIDED'
+            : ent.type === 'problem'
+              ? 'REPORTED'
+              : ent.type === 'solution'
+                ? 'SOLVED_IN'
+                : ent.type === 'deadline'
+                  ? 'HAS_DEADLINE'
+                  : 'DOCUMENTED';
+        appendDynamicEdge(hub.id, ent.id, relLabel, ent.projectId, primaryDoc?.id || '');
+      }
+
+      if (unit && primaryDoc) {
+        const ownerLower = (unit.owner || primaryDoc.author.replace(/<[^>]+>/g, '')).trim().toLowerCase();
+        const person = entities.find(
+          (p) =>
+            p.type === 'person' &&
+            (p.name.toLowerCase() === ownerLower ||
+              (p.email &&
+                (ownerLower.includes(p.email.toLowerCase()) ||
+                  primaryDoc.author.toLowerCase().includes(p.email.toLowerCase())))),
+        );
+        if (person) {
+          appendDynamicEdge(
+            person.id,
+            ent.id,
+            unit.type === 'decision' ? 'AUTHORED' : 'OWNED',
+            ent.projectId,
+            primaryDoc.id,
+          );
+        }
+
+        if (unit.extendsId && entityById.has(`ent-${unit.extendsId}`)) {
+          appendDynamicEdge(ent.id, `ent-${unit.extendsId}`, 'EXTENDS', ent.projectId, primaryDoc.id);
+        }
+        if (unit.supersededBy && entityById.has(`ent-${unit.supersededBy}`)) {
+          appendDynamicEdge(`ent-${unit.supersededBy}`, ent.id, 'SUPERSEDES', ent.projectId, primaryDoc.id);
+        }
+      }
+    }
+
+    // 2. Connect entities sharing an accessible document (e.g. Problem -> Solution / Decision -> Deadline)
+    for (const [docId, docEnts] of entitiesByDocId.entries()) {
+      const nonProject = docEnts.filter((e) => e.type !== 'project' && e.type !== 'person');
+      for (let i = 0; i < nonProject.length - 1; i++) {
+        const a = nonProject[i];
+        const b = nonProject[i + 1];
+        if (a.type === 'problem' && b.type === 'solution') {
+          appendDynamicEdge(b.id, a.id, 'RESOLVES', a.projectId, docId);
+        } else if (a.type === 'problem' && b.type === 'decision') {
+          appendDynamicEdge(b.id, a.id, 'ADDRESSES', a.projectId, docId);
+        } else {
+          appendDynamicEdge(a.id, b.id, 'SAME_SOURCE', a.projectId, docId);
+        }
+      }
+    }
+
+    // 3. Connect ACL-safe open/resolved conflicts between visible unit entities
+    for (const conf of this.conflicts) {
+      if (
+        canUserAccessResource(user, conf) &&
+        accessibleDocMap.has(conf.sourceDocAId) &&
+        accessibleDocMap.has(conf.sourceDocBId)
+      ) {
+        const entA = `ent-${conf.unitAId}`;
+        const entB = `ent-${conf.unitBId}`;
+        if (entityById.has(entA) && entityById.has(entB)) {
+          appendDynamicEdge(entB, entA, 'CONTRADICTS', conf.projectId, conf.sourceDocBId);
+        }
+      }
+    }
+
+    // 4. Final orphan check: link any remaining disconnected entity to its project hub or doc peer
+    const connectedIds = new Set<string>();
+    for (const r of relations) {
+      connectedIds.add(r.sourceEntityId);
+      connectedIds.add(r.targetEntityId);
+    }
+    for (const ent of entities) {
+      if (connectedIds.has(ent.id)) continue;
+      if (ent.type === 'person') {
+        const firstDoc = ent.sourceDocIds.map((id) => accessibleDocMap.get(id)).find(Boolean);
+        const targetHub = firstDoc ? projectHubByProjId.get(firstDoc.projectId) : undefined;
+        if (targetHub && firstDoc) {
+          appendDynamicEdge(ent.id, targetHub.id, 'CONTRIBUTES_TO', firstDoc.projectId, firstDoc.id);
+        }
+      } else if (ent.type !== 'project') {
+        const hub = projectHubByProjId.get(ent.projectId);
+        if (hub) {
+          appendDynamicEdge(hub.id, ent.id, 'CONTAINS', ent.projectId, ent.sourceDocIds[0] || '');
+        }
+      }
+    }
+
+    const nodes: KnowledgeGraphNode[] = entities.map((e) => {
+      const sourceDocs = e.sourceDocIds
+        .map((id) => accessibleDocMap.get(id))
+        .filter((d): d is SourceDocument => Boolean(d))
+        .map((d) => ({
+          id: d.id,
+          title: d.title,
+          source: d.source,
+          timestamp: d.timestamp,
+          aclLevel: d.aclLevel,
+        }));
+
+      return {
+        id: e.id,
+        label: e.name,
+        type: e.type,
+        projectId: e.projectId,
+        description: e.description,
+        sourceDocIds: e.sourceDocIds,
+        sourceDocs: sourceDocs.length > 0 ? sourceDocs : undefined,
+        aclLevel: e.aclLevel,
+      };
+    });
 
     const edges: KnowledgeGraphEdge[] = relations.map((r) => ({
       id: r.id,
@@ -1606,6 +2006,19 @@ export class EchoHiveEngine {
       this.persistAsync(dbStore.upsertUser(user), 'project_creator_grant');
     }
     this.persistAsync(dbStore.upsertProject(project), 'project_create');
+
+    const projEntity: GraphEntity = {
+      id: `ent-proj-${project.id}`,
+      name: project.name,
+      type: 'project',
+      projectId: project.id,
+      aclRoles: ['admin', 'manager', 'member', 'viewer'],
+      aclLevel: 'public',
+      sourceDocIds: [],
+      description: project.description,
+    };
+    this.entities.push(projEntity);
+    this.persistAsync(dbStore.upsertEntity(projEntity), 'entity_project_create');
 
     this.recordAudit({
       userId: user.id,
