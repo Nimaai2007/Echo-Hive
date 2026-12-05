@@ -7,18 +7,17 @@ import {
   Database,
   Eye,
   EyeOff,
-  FileText,
   GitBranch,
-  GitCompareArrows,
   KeyRound,
   Lock,
   Mail,
-  Network,
   Radio,
   ShieldCheck,
 } from 'lucide-react';
+import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import type { PublicUser, Role } from '../shared/types';
 import { apiFetch } from '../lib/api';
+import LogoLoop, { type LogoNodeItem } from './LogoLoop';
 
 interface DemoAccount {
   id: string;
@@ -39,31 +38,37 @@ const ROLE_DESCRIPTIONS: Record<Role, string> = {
   viewer: 'Read-only Atlas & public docs; zero restricted leakage',
 };
 
-const ROLE_TONE: Record<Role, string> = {
-  admin: 'text-amber-800',
-  manager: 'text-[#0C3320]',
-  member: 'text-teal-800',
-  viewer: 'text-stone-600',
+const ROLE_BADGE_STYLES: Record<Role, string> = {
+  admin: 'bg-amber-100/90 text-amber-800 border-amber-200/80',
+  manager: 'bg-emerald-100/90 text-emerald-800 border-emerald-200/80',
+  member: 'bg-sky-100/90 text-sky-800 border-sky-200/80',
+  viewer: 'bg-stone-200/80 text-stone-700 border-stone-300/70',
 };
 
-const KNOWLEDGE_ITEMS = [
-  { icon: GitBranch, label: 'GitHub ADRs' },
-  { icon: Cloud, label: 'Google Drive' },
-  { icon: Database, label: 'Local Vault' },
-  { icon: Calendar, label: 'Calendar Sync' },
-  { icon: Mail, label: 'Email Threads' },
-  { icon: Radio, label: 'Echo Memory' },
-  { icon: GitCompareArrows, label: 'Decision Diffs' },
-  { icon: Network, label: 'Knowledge Graph' },
+const KNOWLEDGE_LOGOS: LogoNodeItem[] = [
+  { node: <GitBranch className="w-[1em] h-[1em]" />, title: 'GitHub ADRs', hoverColor: '#86EFAC' },
+  { node: <Cloud className="w-[1em] h-[1em]" />, title: 'Google Drive', hoverColor: '#86EFAC' },
+  { node: <Database className="w-[1em] h-[1em]" />, title: 'Local Vault', hoverColor: '#86EFAC' },
+  { node: <Calendar className="w-[1em] h-[1em]" />, title: 'Calendar Sync', hoverColor: '#86EFAC' },
+  { node: <Mail className="w-[1em] h-[1em]" />, title: 'Email Threads', hoverColor: '#86EFAC' },
+  { node: <Radio className="w-[1em] h-[1em]" />, title: 'Echo Memory', hoverColor: '#86EFAC' },
 ];
 
-const SECURITY_ITEMS = [
-  { icon: ShieldCheck, label: 'Zero-Leak ACL' },
-  { icon: Lock, label: 'AES-256-GCM' },
-  { icon: KeyRound, label: 'JWT Memory Auth' },
-  { icon: Cpu, label: 'Cited Retrieval' },
-  { icon: FileText, label: 'Audit Trail' },
+const SECURITY_LOGOS: LogoNodeItem[] = [
+  { node: <ShieldCheck className="w-[1em] h-[1em]" />, title: 'Zero-Leak ACL' },
+  { node: <Lock className="w-[1em] h-[1em]" />, title: 'AES-256-GCM' },
+  { node: <KeyRound className="w-[1em] h-[1em]" />, title: 'JWT Memory Auth' },
+  { node: <Cpu className="w-[1em] h-[1em]" />, title: 'Cited Retrieval' },
 ];
+
+function getInitials(name: string): string {
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? '')
+    .join('');
+}
 
 export function LoginView({ onAuthenticated }: LoginViewProps) {
   const [accounts, setAccounts] = useState<DemoAccount[]>([]);
@@ -106,261 +111,327 @@ export function LoginView({ onAuthenticated }: LoginViewProps) {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-4 sm:p-8">
-      <div className="w-full max-w-6xl rounded-3xl overflow-hidden border border-[#DCC6A1] shadow-[0_24px_60px_rgba(12,51,32,0.16)] bg-[#FFFDF8] grid grid-cols-1 lg:grid-cols-12">
-        {/* Left Botanical Showcase Panel with Animated Connector Marquee */}
-        <section className="lg:col-span-7 relative bg-[#0C3320] text-[#FFF9EE] p-8 sm:p-10 flex flex-col justify-between gap-10 overflow-hidden">
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -top-24 -left-24 w-96 h-96 rounded-full bg-[#216E46]/45 blur-3xl"
-          />
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -bottom-24 -right-24 w-80 h-80 rounded-full bg-[#C47D41]/25 blur-3xl"
-          />
-
-          <div className="relative z-10 space-y-6">
-            <div className="flex items-center justify-between gap-4">
-              <span className="font-display text-xl font-bold tracking-tight text-[#FFF9EE] whitespace-nowrap">
-                Echo Hive
-              </span>
-              <span className="text-xs font-mono text-[#B8D4C2] whitespace-nowrap">
-                Meridian Labs Workspace
-              </span>
-            </div>
-
-            <div className="space-y-4 pt-2">
-              <p className="text-xs font-medium text-[#A9D5B9] tracking-wide">
-                Dataset-Level Access Control · Cited Retrieval · Decision Intelligence
-              </p>
-              <h1 className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-[#FFF9EE] [text-wrap:balance] leading-tight">
-                Institutional memory that remembers why decisions happened.
-              </h1>
-              <p className="text-sm text-[#D6E7DC] leading-relaxed max-w-xl">
-                Connect documents, decision records, and project timelines under strict role-based
-                access control—surfacing forgotten precedents, resolving conflicts, and mapping
-                relationships before data ever reaches the model.
-              </p>
-            </div>
-          </div>
-
-          {/* Animated Knowledge & Security Marquee */}
-          <div className="relative z-10 space-y-4 py-2 eh-marquee-group" aria-label="Supported sources and security guarantees">
-            <div className="relative overflow-hidden">
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-y-0 left-0 w-10 bg-gradient-to-r from-[#0C3320] to-transparent z-10"
-              />
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-y-0 right-0 w-10 bg-gradient-to-l from-[#0C3320] to-transparent z-10"
-              />
-              <div className="eh-marquee-track gap-6">
-                {[...KNOWLEDGE_ITEMS, ...KNOWLEDGE_ITEMS].map((item, idx) => {
-                  const Icon = item.icon;
-                  return (
-                    <div
-                      key={`${item.label}-${idx}`}
-                      className="inline-flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-[#13422B]/80 border border-[#1E5C3C] text-[#EEF7F1] shrink-0"
-                    >
-                      <Icon className="w-4 h-4 text-[#A9D5B9] shrink-0" />
-                      <span className="text-xs font-medium whitespace-nowrap">{item.label}</span>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="relative overflow-hidden">
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-y-0 left-0 w-10 bg-gradient-to-r from-[#0C3320] to-transparent z-10"
-              />
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-y-0 right-0 w-10 bg-gradient-to-l from-[#0C3320] to-transparent z-10"
-              />
-              <div className="eh-marquee-track-reverse gap-5">
-                {[...SECURITY_ITEMS, ...SECURITY_ITEMS].map((item, idx) => {
-                  const Icon = item.icon;
-                  return (
-                    <div
-                      key={`${item.label}-${idx}`}
-                      className="inline-flex items-center gap-2 text-xs text-[#B8D4C2] shrink-0"
-                    >
-                      <Icon className="w-3.5 h-3.5 text-[#E5C185] shrink-0" />
-                      <span className="font-mono whitespace-nowrap">{item.label}</span>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-
-          <div className="relative z-10 pt-5 border-t border-[#1A5236] flex items-center gap-2.5 text-xs text-[#B8D4C2]">
-            <ShieldCheck className="w-4 h-4 text-[#A9D5B9] shrink-0" />
-            <span>
-              Session tokens are held strictly in browser memory and enforced server-side on every query.
-            </span>
-          </div>
-        </section>
-
-        {/* Right Warm Ivory Authentication Panel */}
-        <section className="lg:col-span-5 bg-[#FFFDF8] p-8 sm:p-10 flex flex-col justify-between">
-          <div className="space-y-6">
-            <div>
-              <h2 className="font-display text-2xl font-bold text-[#162019]">Sign in</h2>
-              <p className="text-xs text-stone-600 mt-1">
-                Pick a Meridian Labs role for instant verification or sign in with credentials.
-              </p>
-            </div>
-
-            {/* Mode Switcher */}
+    <MotionConfig reducedMotion="user">
+      <div className="min-h-screen flex items-center justify-center p-4 sm:p-8">
+        <motion.div
+          initial={{ opacity: 0, y: 12, scale: 0.99 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
+          className="w-full max-w-6xl rounded-3xl overflow-hidden border border-[#DCC6A1] shadow-[0_24px_60px_rgba(12,51,32,0.16)] bg-[#FFFDF8] grid grid-cols-1 lg:grid-cols-12"
+        >
+          {/* Left Botanical Showcase Panel */}
+          <section className="lg:col-span-7 relative bg-[#0C3320] text-[#FFF9EE] p-8 sm:p-10 flex flex-col justify-between gap-7 overflow-hidden">
             <div
-              role="tablist"
-              aria-label="Sign-in method"
-              className="grid grid-cols-2 gap-1 p-1 bg-[#F5E7CE] rounded-xl"
-            >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={authMode === 'roles'}
-                onClick={() => {
-                  setAuthMode('roles');
-                  setError(null);
-                }}
-                className={`py-2 px-3 text-xs font-medium rounded-lg transition-colors whitespace-nowrap ${
-                  authMode === 'roles'
-                    ? 'bg-[#FFFDF8] text-[#09291B] shadow-xs'
-                    : 'text-stone-600 hover:text-stone-900'
-                }`}
-              >
-                Demo Roles
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={authMode === 'credentials'}
-                onClick={() => {
-                  setAuthMode('credentials');
-                  setError(null);
-                }}
-                className={`py-2 px-3 text-xs font-medium rounded-lg transition-colors whitespace-nowrap ${
-                  authMode === 'credentials'
-                    ? 'bg-[#FFFDF8] text-[#09291B] shadow-xs'
-                    : 'text-stone-600 hover:text-stone-900'
-                }`}
-              >
-                Email &amp; Password
-              </button>
+              aria-hidden="true"
+              className="pointer-events-none absolute -top-24 -left-24 w-96 h-96 rounded-full bg-[#216E46]/45 blur-3xl"
+            />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -bottom-24 -right-24 w-80 h-80 rounded-full bg-[#C47D41]/25 blur-3xl"
+            />
+
+            {/* Top Header + Hero Copy */}
+            <div className="relative z-10 space-y-6">
+              <div className="flex items-center justify-between gap-4">
+                <div className="flex items-center gap-3">
+                  <span className="w-8 h-8 rounded-lg bg-[#FFF9EE] text-[#0C3320] font-display font-bold text-xs tracking-tight flex items-center justify-center shadow-xs shrink-0">
+                    EH
+                  </span>
+                  <span className="font-display text-xl font-bold tracking-tight text-[#FFF9EE] whitespace-nowrap">
+                    Echo Hive
+                  </span>
+                </div>
+                <span className="px-3 py-1 rounded-full bg-[#13422B]/90 border border-[#246041] text-[11px] font-medium text-[#CBE2D3] whitespace-nowrap">
+                  Meridian Labs
+                </span>
+              </div>
+
+              <div className="space-y-3.5 pt-1">
+                <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-[#8CC1A1]">
+                  INSTITUTIONAL MEMORY &bull; DECISION LINEAGE
+                </p>
+                <h1 className="font-display text-3xl sm:text-[39px] font-bold tracking-tight text-[#FFF9EE] [text-wrap:balance] leading-[1.12]">
+                  Every decision has a lineage.
+                </h1>
+                <p className="text-sm text-[#D6E7DC] leading-relaxed max-w-xl">
+                  Connect engineering docs, meeting transcripts, and threads into an ACL-enforced
+                  knowledge tree that remembers why decisions were made—and surfaces forgotten
+                  Echoes.
+                </p>
+              </div>
             </div>
 
-            {error && (
+            {/* React Bits LogoLoop Arc Showcase + Security Loop */}
+            <div className="relative z-10 space-y-4">
+              <div className="relative rounded-2xl bg-[#092919]/75 border border-[#1B5336]/85 px-4 py-1 overflow-hidden shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 w-72 h-32 rounded-full bg-[#2B8A57]/18 blur-2xl"
+                />
+                <LogoLoop
+                  logos={KNOWLEDGE_LOGOS}
+                  speed={72}
+                  direction="left"
+                  logoHeight={28}
+                  gap={54}
+                  hoverSpeed={0}
+                  scaleOnHover
+                  layout="arc"
+                  bend={0.5}
+                  magnify={0.42}
+                  labels="hover"
+                  fadeOut
+                  fadeOutWidth={0.18}
+                  intro
+                  className="text-[#D4EAD9]"
+                  ariaLabel="Supported organizational knowledge sources"
+                />
+              </div>
+
+              <LogoLoop
+                logos={SECURITY_LOGOS}
+                speed={42}
+                direction="right"
+                logoHeight={14}
+                gap={28}
+                hoverSpeed={0}
+                fadeOut
+                fadeOutWidth={0.14}
+                draggable={false}
+                intro
+                ariaLabel="Security and retrieval guarantees"
+                renderItem={(item) => (
+                  <span className="inline-flex items-center gap-2 text-xs text-[#B8D4C2]">
+                    <span className="text-[#E5C185] inline-flex items-center shrink-0">
+                      {item.node}
+                    </span>
+                    <span className="font-mono whitespace-nowrap">{item.title}</span>
+                  </span>
+                )}
+              />
+            </div>
+
+            {/* Bottom Security Notice */}
+            <div className="relative z-10 pt-5 border-t border-[#1A5236] flex items-center gap-2.5 text-xs text-[#B8D4C2]">
+              <ShieldCheck className="w-4 h-4 text-[#A9D5B9] shrink-0" />
+              <span>
+                Session tokens stay strictly in browser memory and are enforced server-side on every
+                query.
+              </span>
+            </div>
+          </section>
+
+          {/* Right Warm Ivory Authentication Panel */}
+          <section className="lg:col-span-5 bg-[#FFFDF8] p-8 sm:p-10 flex flex-col justify-between">
+            <div className="space-y-6">
+              <div>
+                <h2 className="font-display text-2xl sm:text-[26px] font-bold tracking-tight text-[#162019]">
+                  Access Workspace
+                </h2>
+                <p className="text-xs text-stone-600 mt-1.5 leading-relaxed">
+                  Choose a role pass for instant inspection or sign in with your work credentials.
+                </p>
+              </div>
+
+              {/* Animated Mode Switcher */}
               <div
-                role="alert"
-                className="text-xs text-red-900 bg-red-50 border border-red-200 rounded-xl px-3.5 py-2.5"
+                role="tablist"
+                aria-label="Sign-in method"
+                className="grid grid-cols-2 gap-1 p-1 bg-[#F5E7CE] rounded-xl border border-[#E6D3B1]/60"
               >
-                {error}
-              </div>
-            )}
-
-            {authMode === 'roles' ? (
-              <div className="space-y-2.5">
-                {accounts.map((acc) => (
-                  <button
-                    key={acc.id}
-                    type="button"
-                    disabled={loading}
-                    onClick={() => {
-                      setEmail(acc.email);
-                      setPassword('EchoHive2026!');
-                      submitLogin(acc.email, 'EchoHive2026!');
-                    }}
-                    className="group w-full text-left px-4 py-3.5 bg-[#FCF5E7]/75 hover:bg-[#F5E7CE]/80 border border-[#E5D3B3] hover:border-[#C9AF82] rounded-xl transition-colors flex items-center justify-between gap-3 focus-visible:outline-2 focus-visible:outline-[#0C3320] disabled:opacity-50"
-                  >
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-1.5 text-sm">
-                        <span className="font-semibold text-[#162019]">{acc.name}</span>
-                        <span className="text-stone-400" aria-hidden="true">·</span>
-                        <span className={`font-mono text-xs capitalize font-medium ${ROLE_TONE[acc.role]}`}>
-                          {acc.role}
-                        </span>
-                      </div>
-                      <p className="text-xs text-stone-600 mt-0.5 line-clamp-1">
-                        {ROLE_DESCRIPTIONS[acc.role]}
-                      </p>
-                      <p className="font-mono text-[11px] text-stone-500 mt-0.5 truncate">
-                        {acc.email}
-                      </p>
-                    </div>
-                    <ArrowRight className="w-4 h-4 text-[#0C3320] shrink-0 transition-transform group-hover:translate-x-0.5" />
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <form onSubmit={handleFormSubmit} className="space-y-4">
-                <div>
-                  <label htmlFor="login-email" className="block text-xs font-medium text-stone-700 mb-1.5">
-                    Work Email
-                  </label>
-                  <div className="relative">
-                    <Mail className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      id="login-email"
-                      type="email"
-                      autoComplete="username"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      className="w-full pl-10 pr-3.5 py-2.5 text-sm bg-[#FCF5E7] border border-[#DCC6A1] rounded-xl text-[#162019] placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-[#0C3320] focus:border-[#0C3320]"
-                      placeholder="name@meridian-labs.io"
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={authMode === 'roles'}
+                  onClick={() => {
+                    setAuthMode('roles');
+                    setError(null);
+                  }}
+                  className={`relative z-10 py-2 px-3 text-xs font-medium rounded-lg transition-colors whitespace-nowrap inline-flex items-center justify-center gap-1.5 ${
+                    authMode === 'roles' ? 'text-[#09291B]' : 'text-stone-600 hover:text-stone-900'
+                  }`}
+                >
+                  {authMode === 'roles' && (
+                    <motion.span
+                      layoutId="eh-auth-mode-pill"
+                      transition={{ type: 'spring', stiffness: 460, damping: 34 }}
+                      className="absolute inset-0 bg-[#FFFDF8] rounded-lg shadow-xs -z-10"
                     />
-                  </div>
-                </div>
-
-                <div>
-                  <label htmlFor="login-password" className="block text-xs font-medium text-stone-700 mb-1.5">
-                    Password
-                  </label>
-                  <div className="relative">
-                    <Lock className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      id="login-password"
-                      type={showPassword ? 'text' : 'password'}
-                      autoComplete="current-password"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      className="w-full pl-10 pr-10 py-2.5 text-sm bg-[#FCF5E7] border border-[#DCC6A1] rounded-xl text-[#162019] placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-[#0C3320] focus:border-[#0C3320]"
-                      placeholder="Enter your password"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword((v) => !v)}
-                      aria-label={showPassword ? 'Hide password' : 'Show password'}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-500 hover:text-[#0C3320] p-1"
-                    >
-                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                    </button>
-                  </div>
-                </div>
+                  )}
+                  <KeyRound className="w-3.5 h-3.5 shrink-0" />
+                  <span>Quick Role Pass</span>
+                </button>
 
                 <button
-                  type="submit"
-                  disabled={loading}
-                  className="w-full py-2.5 px-4 text-sm font-semibold text-[#FFF9EE] bg-[#0C3320] hover:bg-[#082416] disabled:opacity-50 rounded-xl transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap"
+                  type="button"
+                  role="tab"
+                  aria-selected={authMode === 'credentials'}
+                  onClick={() => {
+                    setAuthMode('credentials');
+                    setError(null);
+                  }}
+                  className={`relative z-10 py-2 px-3 text-xs font-medium rounded-lg transition-colors whitespace-nowrap inline-flex items-center justify-center gap-1.5 ${
+                    authMode === 'credentials'
+                      ? 'text-[#09291B]'
+                      : 'text-stone-600 hover:text-stone-900'
+                  }`}
                 >
-                  <span>{loading ? 'Authenticating...' : 'Sign In to Echo Hive'}</span>
-                  <ArrowRight className="w-4 h-4" />
+                  {authMode === 'credentials' && (
+                    <motion.span
+                      layoutId="eh-auth-mode-pill"
+                      transition={{ type: 'spring', stiffness: 460, damping: 34 }}
+                      className="absolute inset-0 bg-[#FFFDF8] rounded-lg shadow-xs -z-10"
+                    />
+                  )}
+                  <Lock className="w-3.5 h-3.5 shrink-0" />
+                  <span>Credentials</span>
                 </button>
-              </form>
-            )}
-          </div>
+              </div>
 
-          <div className="mt-8 pt-4 border-t border-[#EFE1C9] flex items-center justify-between gap-2 text-xs text-stone-500">
-            <span className="font-mono">Demo pass: EchoHive2026!</span>
-            <span>Role-scoped ACL active</span>
-          </div>
-        </section>
+              {error && (
+                <motion.div
+                  initial={{ opacity: 0, y: -4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  role="alert"
+                  className="text-xs text-red-900 bg-red-50 border border-red-200 rounded-xl px-3.5 py-2.5"
+                >
+                  {error}
+                </motion.div>
+              )}
+
+              <AnimatePresence mode="wait" initial={false}>
+                {authMode === 'roles' ? (
+                  <motion.div
+                    key="roles-panel"
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -6 }}
+                    transition={{ duration: 0.18, ease: 'easeOut' }}
+                    className="space-y-2.5"
+                  >
+                    {accounts.map((acc, idx) => (
+                      <motion.button
+                        key={acc.id}
+                        type="button"
+                        disabled={loading}
+                        initial={{ opacity: 0, y: 6 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.22, delay: idx * 0.04, ease: 'easeOut' }}
+                        whileHover={{ y: -1 }}
+                        whileTap={{ scale: 0.99 }}
+                        onClick={() => {
+                          setEmail(acc.email);
+                          setPassword('EchoHive2026!');
+                          submitLogin(acc.email, 'EchoHive2026!');
+                        }}
+                        className="group w-full text-left px-3.5 py-3 bg-[#FCF5E7]/80 hover:bg-[#F5E7CE]/80 border border-[#E5D3B3] hover:border-[#C9AF82] rounded-xl transition-colors flex items-center gap-3.5 focus-visible:outline-2 focus-visible:outline-[#0C3320] disabled:opacity-50"
+                      >
+                        <span className="w-9 h-9 rounded-full bg-[#0C3320] text-[#FFF9EE] font-display font-bold text-xs flex items-center justify-center shrink-0 shadow-xs transition-transform duration-200 group-hover:scale-105">
+                          {getInitials(acc.name)}
+                        </span>
+
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2">
+                            <span className="font-semibold text-[13.5px] text-[#162019] truncate">
+                              {acc.name}
+                            </span>
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10.5px] font-medium capitalize border shrink-0 ${ROLE_BADGE_STYLES[acc.role]}`}
+                            >
+                              {acc.role}
+                            </span>
+                          </div>
+                          <p className="text-[11.5px] text-stone-600 mt-0.5 line-clamp-1">
+                            {ROLE_DESCRIPTIONS[acc.role]}
+                          </p>
+                        </div>
+
+                        <ArrowRight className="w-4 h-4 text-stone-400 group-hover:text-[#0C3320] shrink-0 transition-all duration-200 group-hover:translate-x-0.5" />
+                      </motion.button>
+                    ))}
+                  </motion.div>
+                ) : (
+                  <motion.form
+                    key="credentials-panel"
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -6 }}
+                    transition={{ duration: 0.18, ease: 'easeOut' }}
+                    onSubmit={handleFormSubmit}
+                    className="space-y-4"
+                  >
+                    <div>
+                      <label
+                        htmlFor="login-email"
+                        className="block text-xs font-medium text-stone-700 mb-1.5"
+                      >
+                        Work Email
+                      </label>
+                      <div className="relative">
+                        <Mail className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                          id="login-email"
+                          type="email"
+                          autoComplete="username"
+                          value={email}
+                          onChange={(e) => setEmail(e.target.value)}
+                          className="w-full pl-10 pr-3.5 py-2.5 text-sm bg-[#FCF5E7] border border-[#DCC6A1] rounded-xl text-[#162019] placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-[#0C3320] focus:border-[#0C3320] transition-shadow"
+                          placeholder="name@meridian-labs.io"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="login-password"
+                        className="block text-xs font-medium text-stone-700 mb-1.5"
+                      >
+                        Password
+                      </label>
+                      <div className="relative">
+                        <Lock className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                          id="login-password"
+                          type={showPassword ? 'text' : 'password'}
+                          autoComplete="current-password"
+                          value={password}
+                          onChange={(e) => setPassword(e.target.value)}
+                          className="w-full pl-10 pr-10 py-2.5 text-sm bg-[#FCF5E7] border border-[#DCC6A1] rounded-xl text-[#162019] placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-[#0C3320] focus:border-[#0C3320] transition-shadow"
+                          placeholder="Enter your password"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowPassword((v) => !v)}
+                          aria-label={showPassword ? 'Hide password' : 'Show password'}
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-500 hover:text-[#0C3320] p-1 transition-colors"
+                        >
+                          {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        </button>
+                      </div>
+                    </div>
+
+                    <motion.button
+                      type="submit"
+                      disabled={loading}
+                      whileHover={{ scale: 1.008 }}
+                      whileTap={{ scale: 0.99 }}
+                      className="group w-full py-2.5 px-4 text-sm font-semibold text-[#FFF9EE] bg-[#0C3320] hover:bg-[#082416] disabled:opacity-50 rounded-xl transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap shadow-xs"
+                    >
+                      <span>{loading ? 'Authenticating...' : 'Sign In to Echo Hive'}</span>
+                      <ArrowRight className="w-4 h-4 transition-transform duration-200 group-hover:translate-x-0.5" />
+                    </motion.button>
+                  </motion.form>
+                )}
+              </AnimatePresence>
+            </div>
+
+            <div className="mt-8 pt-4 border-t border-[#EFE1C9] flex items-center justify-between gap-2 text-xs text-stone-500">
+              <span className="font-mono">Demo pass: EchoHive2026!</span>
+              <span>Role-scoped ACL active</span>
+            </div>
+          </section>
+        </motion.div>
       </div>
-    </div>
+    </MotionConfig>
   );
 }
