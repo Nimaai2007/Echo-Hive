@@ -3,9 +3,7 @@ import {
   GitBranch,
   List,
   Lock,
-  Radar,
   RotateCcw,
-  Sparkles,
   ThumbsDown,
   ThumbsUp,
 } from 'lucide-react';
@@ -23,12 +21,10 @@ import {
 } from '../shared/history_filters';
 import { apiFetch, formatShortDate } from '../lib/api';
 import { EASE, gsap, useGSAP } from '@/src/motion/gsap';
-import { getReducedMotion, useMotionEnabled } from '@/src/motion/motionOK';
+import { getReducedMotion } from '@/src/motion/motionOK';
 import { useBatchReveal } from '@/src/motion/hooks/useBatchReveal';
 import { useSlidingIndicator } from '@/src/motion/hooks/useSlidingIndicator';
 import { useStrike } from '@/src/motion/hooks/useStrike';
-import ClickSpark from './reactbits/ClickSpark';
-import ShinyText from './reactbits/ShinyText';
 import { ProjectHistoryDrawer } from './ProjectHistoryDrawer';
 import { ProjectHistoryGraph } from './ProjectHistoryGraph';
 import { ProjectHistoryHeadCard } from './ProjectHistoryHeadCard';
@@ -63,20 +59,12 @@ export function ProjectHistoryView({ user, projects }: ProjectHistoryViewProps) 
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [requestedDocId, setRequestedDocId] = useState<string | null>(null);
 
-  // Live Echo Probe ("Paste your current problem")
-  const [problemText, setProblemText] = useState('');
-  const [probing, setProbing] = useState(false);
-  const [probeNotice, setProbeNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [votingEchoId, setVotingEchoId] = useState<string | null>(null);
 
-  const motionEnabled = useMotionEnabled();
   const projectTabsRef = useRef<HTMLDivElement>(null);
   const viewSwitchRef = useRef<HTMLDivElement>(null);
   const historyStageRef = useRef<HTMLDivElement>(null);
-  const probeRadarRef = useRef<SVGSVGElement>(null);
-  const probeNoticeRef = useRef<HTMLDivElement>(null);
   const listTableRef = useRef<HTMLDivElement>(null);
-  const radarTweenRef = useRef<gsap.core.Tween | null>(null);
 
   useSlidingIndicator(projectTabsRef, selectedProjectId, { mode: 'horizontal', duration: 0.35 });
   useSlidingIndicator(viewSwitchRef, viewMode, { mode: 'horizontal', duration: 0.35 });
@@ -133,7 +121,6 @@ export function ProjectHistoryView({ user, projects }: ProjectHistoryViewProps) 
   useEffect(() => {
     if (selectedProjectId) {
       setFilters(DEFAULT_HISTORY_FILTERS);
-      setProbeNotice(null);
       setRequestedDocId(null);
       loadHistory(selectedProjectId);
     }
@@ -157,7 +144,7 @@ export function ProjectHistoryView({ user, projects }: ProjectHistoryViewProps) 
     filters.conflictsOnly ||
     filters.echoesOnly;
 
-  // G1: Animate HeadCard, Probe box, and Workspace stagger when project history lands
+  // G1: Animate HeadCard and Workspace stagger when project history lands
   useGSAP(
     () => {
       if (!history || getReducedMotion()) return;
@@ -185,122 +172,6 @@ export function ProjectHistoryView({ user, projects }: ProjectHistoryViewProps) 
     },
     { scope: historyStageRef, dependencies: [history?.project.id] },
   );
-
-  // G3: Smooth Radar spin while probing; ease to nearest 360° on stop
-  useEffect(() => {
-    const radar = probeRadarRef.current;
-    if (!radar) return;
-    if (getReducedMotion()) {
-      radarTweenRef.current?.kill();
-      gsap.set(radar, { rotation: 0 });
-      return;
-    }
-
-    if (probing) {
-      radarTweenRef.current?.kill();
-      radarTweenRef.current = gsap.to(radar, {
-        rotation: '+=360',
-        duration: 1.6,
-        ease: 'none',
-        repeat: -1,
-      });
-    } else if (radarTweenRef.current) {
-      radarTweenRef.current.kill();
-      radarTweenRef.current = null;
-      const cur = Number(gsap.getProperty(radar, 'rotation')) || 0;
-      const nextStop = Math.ceil(cur / 360) * 360;
-      gsap.to(radar, {
-        rotation: nextStop,
-        duration: 0.4,
-        ease: EASE.out,
-        clearProps: 'transform',
-      });
-    }
-
-    return () => {
-      radarTweenRef.current?.kill();
-      radarTweenRef.current = null;
-    };
-  }, [probing]);
-
-  // G3: Slide down probe notice and flash amber border once on success
-  useGSAP(
-    () => {
-      if (!probeNotice || getReducedMotion()) return;
-      const el = probeNoticeRef.current;
-      if (!el) return;
-      gsap.from(el, {
-        y: -8,
-        opacity: 0,
-        duration: 0.28,
-        ease: EASE.out,
-        clearProps: 'opacity,transform',
-      });
-      if (probeNotice.type === 'ok') {
-        gsap.fromTo(
-          el,
-          { boxShadow: '0 0 0 0 rgba(196, 125, 65, 0)' },
-          {
-            boxShadow: '0 0 0 3px rgba(196, 125, 65, 0.3)',
-            duration: 0.35,
-            yoyo: true,
-            repeat: 1,
-            ease: EASE.out,
-            clearProps: 'boxShadow',
-          },
-        );
-      }
-    },
-    { dependencies: [probeNotice?.text, probeNotice?.type] },
-  );
-
-  async function handleProbeSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!selectedProjectId) return;
-    if (problemText.trim().length < 10) {
-      setProbeNotice({
-        type: 'err',
-        text: 'Describe your current problem in at least 10 characters to probe organizational memory.',
-      });
-      return;
-    }
-    setProbing(true);
-    setProbeNotice(null);
-    try {
-      const res = await apiFetch<{
-        echoes: Array<{ id: string; matchedDocTitle: string; matchedProjectId: string }>;
-        history: ProjectHistoryResponse;
-      }>('/api/echoes/probe', {
-        method: 'POST',
-        body: JSON.stringify({
-          problemText: problemText.trim(),
-          projectId: selectedProjectId,
-        }),
-      });
-      setHistory(res.history);
-      if (res.echoes.length > 0) {
-        const newEchoNodeId = `echo-${res.echoes[0].id}`;
-        setSelectedNodeId(newEchoNodeId);
-        setProbeNotice({
-          type: 'ok',
-          text: `Created ${res.echoes.length} live Echo branch${res.echoes.length === 1 ? '' : 'es'} referencing "${res.echoes[0].matchedDocTitle}".`,
-        });
-        setProblemText('');
-      } else {
-        setProbeNotice({
-          type: 'ok',
-          text: 'No high-confidence historical precedent matched in your accessible sources.',
-        });
-      }
-    } catch (err) {
-      setProbeNotice({
-        type: 'err',
-        text: err instanceof Error ? err.message : 'Echo probe failed.',
-      });
-    } finally {
-      setProbing(false);
-    }
-  }
 
   async function handleResolveConflict(
     conflictId: string,
@@ -465,80 +336,7 @@ export function ProjectHistoryView({ user, projects }: ProjectHistoryViewProps) 
             />
           </div>
 
-          {/* 2. Live Echo Probe Box ("Paste your current problem") */}
-          <section
-            data-project-stage
-            data-anim
-            aria-labelledby="echo-probe-heading"
-            className="bg-[#FFFDF8] border border-[#E5D3B3] shadow-[0_2px_16px_rgba(186,142,66,0.08)] rounded-xl p-5 space-y-3"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Radar ref={probeRadarRef} className="w-4 h-4 text-amber-700 shrink-0" />
-                <h2 id="echo-probe-heading" className="font-display text-sm font-semibold text-[#162019]">
-                  Paste Your Current Problem — Live Echo Probe
-                </h2>
-              </div>
-              <span className="text-xs text-stone-500">
-                Checks accessible cross-project memory and attaches a live Echo branch to {history.project.name}
-              </span>
-            </div>
-
-            <form onSubmit={handleProbeSubmit} className="flex flex-col sm:flex-row gap-3">
-              <label htmlFor="echo-problem-input" className="sr-only">
-                Paste your current problem
-              </label>
-              <input
-                id="echo-problem-input"
-                type="text"
-                value={problemText}
-                onChange={(e) => setProblemText(e.target.value)}
-                placeholder="e.g., Webhook workers are hitting Redis ETIMEDOUT with maxConnections=10 under burst traffic..."
-                className="flex-1 min-w-0 px-3.5 py-2 text-sm border border-[#DCC6A1] bg-[#FCF5E7] text-[#162019] placeholder:text-stone-400 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0C3320]/20 focus:border-[#0C3320]"
-              />
-              <ClickSpark
-                sparkColor="#C47D41"
-                disabled={!motionEnabled}
-                className="inline-block !w-auto !h-auto shrink-0"
-              >
-                <button
-                  type="submit"
-                  disabled={probing}
-                  className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-medium text-[#FFF9EE] bg-[#0C3320] hover:bg-[#082416] disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
-                >
-                  <Sparkles className="w-3.5 h-3.5" />
-                  {probing && motionEnabled ? (
-                    <ShinyText
-                      text="Probing Memory..."
-                      color="#FFF9EE"
-                      shineColor="#E5C185"
-                      speed={2.2}
-                    />
-                  ) : probing ? (
-                    'Probing Memory...'
-                  ) : (
-                    'Probe for Echoes'
-                  )}
-                </button>
-              </ClickSpark>
-            </form>
-
-            {probeNotice && (
-              <div
-                ref={probeNoticeRef}
-                role="status"
-                className={`px-3.5 py-2 rounded-lg border text-xs ${
-                  probeNotice.type === 'ok'
-                    ? 'bg-amber-50 border-amber-200 text-amber-950'
-                    : 'bg-[#FEF2F2] border-red-200 text-red-900'
-                }`}
-              >
-                {probeNotice.text}
-              </div>
-            )}
-          </section>
-
-          {/* 3. Main Workspace: Full-Width FlowArcNesting Document Graph OR List View */}
+          {/* 2. Main Workspace: Full-Width FlowArcNesting Document Graph OR List View */}
           <div data-project-stage data-anim>
             {viewMode === 'graph' ? (
               <ProjectHistoryGraph
