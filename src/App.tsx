@@ -56,6 +56,7 @@ export default function App() {
   // Chat sessions synced between the Chat sub-tab bar in the sidebar column and ChatView
   const [chatSessions, setChatSessions] = useState<ChatSession[]>([]);
   const [activeChatSessionId, setActiveChatSessionId] = useState<string | null>(null);
+  const [deletingChatSessionId, setDeletingChatSessionId] = useState<string | null>(null);
 
   const desktopNavRef = useRef<HTMLElement>(null);
   const mobileNavRef = useRef<HTMLElement>(null);
@@ -126,6 +127,7 @@ export default function App() {
     setProjects([]);
     setChatSessions([]);
     setActiveChatSessionId(null);
+    setDeletingChatSessionId(null);
     setActiveTab('chat');
     setMobileMenuOpen(false);
   }
@@ -181,6 +183,34 @@ export default function App() {
       closeMobileDrawer(apply);
     } else {
       apply();
+    }
+  }
+
+  async function handleDeleteChatSession(sessionId: string) {
+    if (deletingChatSessionId) return;
+    setDeletingChatSessionId(sessionId);
+    try {
+      const res = await apiFetch<{ removedSessionId: string; sessions: ChatSession[] }>(
+        `/api/chat/sessions/${encodeURIComponent(sessionId)}`,
+        { method: 'DELETE' },
+      );
+      if (!getReducedMotion()) {
+        const items = document.querySelectorAll<HTMLElement>(
+          '[data-testid="chat-subtabs"] [data-chat-session]',
+        );
+        if (items.length > 0) {
+          pendingSessionFlipRef.current = Flip.getState(items);
+        }
+      }
+      prevMsgCountsRef.current.delete(sessionId);
+      setChatSessions(res.sessions);
+      if (activeChatSessionId === sessionId) {
+        setActiveChatSessionId(res.sessions.length > 0 ? res.sessions[0].id : null);
+      }
+    } catch {
+      // Keep current session list intact if deletion fails
+    } finally {
+      setDeletingChatSessionId(null);
     }
   }
 
@@ -398,28 +428,44 @@ export default function App() {
 
               {chatSessions.map((session) => {
                 const sessionActive = activeTab === 'chat' && activeChatSessionId === session.id;
+                const isDeleting = deletingChatSessionId === session.id;
                 return (
-                  <button
+                  <div
                     key={session.id}
-                    type="button"
                     data-chat-session={session.id}
-                    onClick={() => handleSelectChatSession(session.id, closeMobile)}
-                    aria-current={sessionActive ? 'page' : undefined}
-                    title={session.title}
-                    className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 text-xs rounded-md transition-colors text-left ${
+                    className={`group w-full flex items-center gap-1 rounded-md transition-colors ${
                       sessionActive
                         ? 'bg-[#195336] text-[#FFF9EE] font-medium'
                         : 'text-[#C8DFD0] hover:text-[#FFF9EE] hover:bg-[#14472E]'
-                    }`}
+                    } ${isDeleting ? 'opacity-50' : ''}`}
                   >
-                    <span className="truncate min-w-0">{session.title}</span>
-                    <span
-                      data-session-count={session.id}
-                      className="font-mono text-[10px] text-[#8CB89C] tabular-nums shrink-0"
+                    <button
+                      type="button"
+                      onClick={() => handleSelectChatSession(session.id, closeMobile)}
+                      aria-current={sessionActive ? 'page' : undefined}
+                      title={session.title}
+                      className="flex-1 min-w-0 flex items-center justify-between gap-1.5 pl-2.5 pr-1 py-1.5 text-xs text-left rounded-l-md focus:outline-none focus-visible:ring-1 focus-visible:ring-[#8CC1A1]"
                     >
-                      {session.messages.length}
-                    </span>
-                  </button>
+                      <span className="truncate min-w-0">{session.title}</span>
+                      <span
+                        data-session-count={session.id}
+                        className="font-mono text-[10px] text-[#8CB89C] tabular-nums shrink-0"
+                      >
+                        {session.messages.length}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      data-testid={`delete-chat-session-${session.id}`}
+                      onClick={() => void handleDeleteChatSession(session.id)}
+                      disabled={Boolean(deletingChatSessionId)}
+                      aria-label={`Remove chat "${session.title}"`}
+                      title="Remove chat"
+                      className="shrink-0 mr-1 p-1 rounded text-[#9BC4AA] opacity-75 group-hover:opacity-100 focus-visible:opacity-100 hover:text-[#FFE4DF] hover:bg-[#7D2622]/45 transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-[#8CC1A1] disabled:opacity-40 disabled:cursor-not-allowed"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </div>
                 );
               })}
             </div>

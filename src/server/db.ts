@@ -1000,6 +1000,14 @@ export class PostgresStore {
     );
   }
 
+  public async deleteChatSession(sessionId: string, userId: string): Promise<void> {
+    if (!this.pool || !this.connected) return;
+    await this.pool.query(
+      `DELETE FROM chat_sessions WHERE id = $1 AND user_id = $2`,
+      [sessionId, userId],
+    );
+  }
+
   public async insertAuditLog(entry: AuditLogEntry): Promise<void> {
     if (!this.pool || !this.connected) return;
     await this.pool.query(

@@ -1234,6 +1234,39 @@ test('Knowledge Graph: enriches links, sourceDocs metadata, clustered bounds, an
   assert.equal(/NordicLedger|14\.5M|project-chimera|project-beacon|project-vega/i.test(serializedViewer), false);
 });
 
+test('Chat Sessions: deleteChatSession enforces ownership and removes only target session', async () => {
+  const eng = new EchoHiveEngine();
+  const manager = eng.getUserByEmail('elena.manager@echohive.io')!;
+  const viewer = eng.getUserByEmail('priya.viewer@echohive.io')!;
+
+  const first = await eng.answerChatQuery({
+    user: manager,
+    question: 'What is the Project Atlas pool timeout?',
+  });
+  const second = await eng.answerChatQuery({
+    user: manager,
+    question: 'What is the Project Beacon ETL worker count?',
+  });
+
+  assert.notEqual(first.session.id, second.session.id);
+
+  // Another user cannot delete manager's chat session
+  assert.throws(() => eng.deleteChatSession(viewer, first.session.id), /Access denied/i);
+  assert.ok(eng.chatSessions.some((s) => s.id === first.session.id));
+
+  // Missing or blank session IDs raise expected validation/not-found errors
+  assert.throws(() => eng.deleteChatSession(manager, '   '), /required/i);
+  assert.throws(() => eng.deleteChatSession(manager, 'session-does-not-exist'), /not found/i);
+
+  // Owner removes only the target session
+  const deleted = eng.deleteChatSession(manager, first.session.id);
+  assert.equal(deleted.removedSessionId, first.session.id);
+  assert.equal(deleted.remainingCount, eng.chatSessions.filter((s) => s.userId === manager.id).length);
+  assert.equal(eng.chatSessions.some((s) => s.id === first.session.id), false);
+  assert.equal(eng.chatSessions.some((s) => s.id === second.session.id), true);
+  assert.throws(() => eng.deleteChatSession(manager, first.session.id), /not found/i);
+});
+
 
 
 

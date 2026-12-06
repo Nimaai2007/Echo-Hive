@@ -211,6 +211,21 @@ app.get('/api/chat/sessions', requireAuth, (req, res) => {
   res.json({ sessions });
 });
 
+app.delete('/api/chat/sessions/:id', requireAuth, (req, res) => {
+  try {
+    const result = engine.deleteChatSession(req.authUser!, String(req.params.id ?? ''));
+    const sessions = engine.chatSessions.filter((s) => s.userId === req.authUser!.id);
+    res.json({
+      removedSessionId: result.removedSessionId,
+      sessions,
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Unable to delete chat session.';
+    const status = /Access denied/i.test(message) ? 403 : /not found/i.test(message) ? 404 : 400;
+    res.status(status).json({ error: message });
+  }
+});
+
 app.post('/api/chat/query', requireAuth, async (req, res) => {
   try {
     const { question, sessionId, mode } = req.body as {

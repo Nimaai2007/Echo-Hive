@@ -2150,6 +2150,31 @@ export class EchoHiveEngine {
     });
     return this.toPublicUser(target);
   }
+
+  /**
+   * Delete a chat session owned by the authenticated user and persist the deletion.
+   */
+  public deleteChatSession(
+    user: User,
+    sessionId: string,
+  ): { removedSessionId: string; remainingCount: number } {
+    const cleanId = sessionId.trim();
+    if (!cleanId) {
+      throw new Error('Chat session ID is required.');
+    }
+    const index = this.chatSessions.findIndex((s) => s.id === cleanId);
+    if (index === -1) {
+      throw new Error('Chat session not found.');
+    }
+    const session = this.chatSessions[index];
+    if (session.userId !== user.id) {
+      throw new Error('Access denied: cannot delete another user chat session.');
+    }
+    this.chatSessions.splice(index, 1);
+    this.persistAsync(dbStore.deleteChatSession(cleanId, user.id), 'chat_session_delete');
+    const remainingCount = this.chatSessions.filter((s) => s.userId === user.id).length;
+    return { removedSessionId: cleanId, remainingCount };
+  }
 }
 
 export const engine = new EchoHiveEngine();
