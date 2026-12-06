@@ -98,10 +98,10 @@ export function computeKnowledgeGraphLayout(
     hubPos.set(hubs[0].id, { x: cx - width * 0.27, y: cy });
     hubPos.set(hubs[1].id, { x: cx + width * 0.27, y: cy });
   } else if (hubs.length === 3) {
-    // Primary hub on left-center (wide landscape wing), secondary hubs top-right & bottom-right
-    hubPos.set(hubs[0].id, { x: width * 0.29, y: cy });
-    hubPos.set(hubs[1].id, { x: width * 0.77, y: height * 0.26 });
-    hubPos.set(hubs[2].id, { x: width * 0.77, y: height * 0.74 });
+    // Primary hub on left-center (wide landscape wing), secondary hubs upper-right & lower-right
+    hubPos.set(hubs[0].id, { x: width * 0.27, y: cy });
+    hubPos.set(hubs[1].id, { x: width * 0.77, y: padTop + (height - padTop - padBottom) * 0.14 });
+    hubPos.set(hubs[2].id, { x: width * 0.77, y: padTop + (height - padTop - padBottom) * 0.86 });
   } else if (hubs.length > 3) {
     const hubRx = width * 0.34;
     const hubRy = height * 0.31;
@@ -131,13 +131,6 @@ export function computeKnowledgeGraphLayout(
     for (const h of hubs) {
       if (neighbors.has(h.id)) {
         linkedHubs.add(h.id);
-      } else {
-        // Also count 2-hop connection via another entity when deciding bridge placement
-        for (const nbId of neighbors) {
-          if (adj.get(nbId)?.has(h.id)) {
-            linkedHubs.add(h.id);
-          }
-        }
       }
     }
 
@@ -325,15 +318,15 @@ export function computeKnowledgeGraphLayout(
       fy.set(b.id, (fy.get(b.id) ?? 0) - dy * pull);
     }
 
-    // 4. Soft hub anchor + light canvas centering
+    // 4. Hub anchor + light canvas centering so distinct project clusters stay well-separated
     for (const n of positioned) {
       const hubAnchor = hubPos.get(n.id);
       if (hubAnchor) {
-        fx.set(n.id, (fx.get(n.id) ?? 0) + (hubAnchor.x - n.x) * 0.045);
-        fy.set(n.id, (fy.get(n.id) ?? 0) + (hubAnchor.y - n.y) * 0.045);
+        fx.set(n.id, (fx.get(n.id) ?? 0) + (hubAnchor.x - n.x) * 0.085);
+        fy.set(n.id, (fy.get(n.id) ?? 0) + (hubAnchor.y - n.y) * 0.085);
       } else {
-        fx.set(n.id, (fx.get(n.id) ?? 0) + (cx - n.x) * 0.004);
-        fy.set(n.id, (fy.get(n.id) ?? 0) + (cy - n.y) * 0.004);
+        fx.set(n.id, (fx.get(n.id) ?? 0) + (cx - n.x) * 0.003);
+        fy.set(n.id, (fy.get(n.id) ?? 0) + (cy - n.y) * 0.003);
       }
     }
 
@@ -364,8 +357,8 @@ export function computeKnowledgeGraphLayout(
     const targetMidY = (padTop + (height - padBottom)) / 2;
     const curMidX = (minX + maxX) / 2;
     const curMidY = (minY + maxY) / 2;
-    const scaleX = Math.min(1.28, (usableW * 0.88) / spanX);
-    const scaleY = Math.min(1.28, (usableH * 0.86) / spanY);
+    const scaleX = Math.min(1.48, (usableW * 0.9) / spanX);
+    const scaleY = Math.min(1.55, (usableH * 0.9) / spanY);
 
     if (scaleX > 1.03 || scaleY > 1.03) {
       const sx = Math.max(1, scaleX);

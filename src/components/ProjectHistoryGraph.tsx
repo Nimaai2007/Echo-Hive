@@ -152,6 +152,7 @@ export function ProjectHistoryGraph({
       <FlowArcNesting
         nodes={tree.nodes}
         edges={tree.edges}
+        historyNodes={historyNodes}
         width={tree.width}
         height={tree.height}
         branchCount={tree.branchCount}

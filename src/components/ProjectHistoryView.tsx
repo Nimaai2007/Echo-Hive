@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   GitBranch,
   List,
@@ -22,9 +22,29 @@ import {
   type HistoryFilterState,
 } from '../shared/history_filters';
 import { apiFetch, formatShortDate } from '../lib/api';
+import { EASE, gsap, useGSAP } from '@/src/motion/gsap';
+import { getReducedMotion, useMotionEnabled } from '@/src/motion/motionOK';
+import { useBatchReveal } from '@/src/motion/hooks/useBatchReveal';
+import { useSlidingIndicator } from '@/src/motion/hooks/useSlidingIndicator';
+import { useStrike } from '@/src/motion/hooks/useStrike';
+import ClickSpark from './reactbits/ClickSpark';
+import ShinyText from './reactbits/ShinyText';
 import { ProjectHistoryDrawer } from './ProjectHistoryDrawer';
 import { ProjectHistoryGraph } from './ProjectHistoryGraph';
 import { ProjectHistoryHeadCard } from './ProjectHistoryHeadCard';
+
+function ListNodeTitle({ title, superseded }: { title: string; superseded: boolean }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  useStrike(ref, superseded, 0.2);
+  return (
+    <p className="font-medium truncate text-[#162019]">
+      <span ref={ref} className={superseded ? 'text-stone-400' : 'text-[#162019]'}>
+        {title}
+      </span>
+      {superseded && <span className="sr-only"> (superseded)</span>}
+    </p>
+  );
+}
 
 interface ProjectHistoryViewProps {
   user: PublicUser;
@@ -48,6 +68,28 @@ export function ProjectHistoryView({ user, projects }: ProjectHistoryViewProps) 
   const [probing, setProbing] = useState(false);
   const [probeNotice, setProbeNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [votingEchoId, setVotingEchoId] = useState<string | null>(null);
+
+  const motionEnabled = useMotionEnabled();
+  const projectTabsRef = useRef<HTMLDivElement>(null);
+  const viewSwitchRef = useRef<HTMLDivElement>(null);
+  const historyStageRef = useRef<HTMLDivElement>(null);
+  const probeRadarRef = useRef<SVGSVGElement>(null);
+  const probeNoticeRef = useRef<HTMLDivElement>(null);
+  const listTableRef = useRef<HTMLDivElement>(null);
+  const radarTweenRef = useRef<gsap.core.Tween | null>(null);
+
+  useSlidingIndicator(projectTabsRef, selectedProjectId, { mode: 'horizontal', duration: 0.35 });
+  useSlidingIndicator(viewSwitchRef, viewMode, { mode: 'horizontal', duration: 0.35 });
+  useBatchReveal(listTableRef, '[data-batch-row]', [
+    viewMode,
+    history?.project.id,
+    filters.topic,
+    filters.nodeType,
+    filters.dateFrom,
+    filters.dateTo,
+    filters.conflictsOnly,
+    filters.echoesOnly,
+  ]);
 
   // Sync selected project when user switches role or projects finish loading
   useEffect(() => {
@@ -114,6 +156,103 @@ export function ProjectHistoryView({ user, projects }: ProjectHistoryViewProps) 
     filters.dateTo !== '' ||
     filters.conflictsOnly ||
     filters.echoesOnly;
+
+  // G1: Animate HeadCard, Probe box, and Workspace stagger when project history lands
+  useGSAP(
+    () => {
+      if (!history || getReducedMotion()) return;
+      const stage = historyStageRef.current;
+      if (!stage) return;
+      const mm = gsap.matchMedia();
+      mm.add('(prefers-reduced-motion: no-preference)', () => {
+        const blocks = stage.querySelectorAll<HTMLElement>('[data-project-stage]');
+        if (blocks.length > 0) {
+          gsap.fromTo(
+            blocks,
+            { opacity: 0, y: 12 },
+            {
+              opacity: 1,
+              y: 0,
+              duration: 0.45,
+              stagger: 0.08,
+              ease: EASE.out,
+              clearProps: 'opacity,transform',
+            },
+          );
+        }
+      });
+      return () => mm.revert();
+    },
+    { scope: historyStageRef, dependencies: [history?.project.id] },
+  );
+
+  // G3: Smooth Radar spin while probing; ease to nearest 360° on stop
+  useEffect(() => {
+    const radar = probeRadarRef.current;
+    if (!radar) return;
+    if (getReducedMotion()) {
+      radarTweenRef.current?.kill();
+      gsap.set(radar, { rotation: 0 });
+      return;
+    }
+
+    if (probing) {
+      radarTweenRef.current?.kill();
+      radarTweenRef.current = gsap.to(radar, {
+        rotation: '+=360',
+        duration: 1.6,
+        ease: 'none',
+        repeat: -1,
+      });
+    } else if (radarTweenRef.current) {
+      radarTweenRef.current.kill();
+      radarTweenRef.current = null;
+      const cur = Number(gsap.getProperty(radar, 'rotation')) || 0;
+      const nextStop = Math.ceil(cur / 360) * 360;
+      gsap.to(radar, {
+        rotation: nextStop,
+        duration: 0.4,
+        ease: EASE.out,
+        clearProps: 'transform',
+      });
+    }
+
+    return () => {
+      radarTweenRef.current?.kill();
+      radarTweenRef.current = null;
+    };
+  }, [probing]);
+
+  // G3: Slide down probe notice and flash amber border once on success
+  useGSAP(
+    () => {
+      if (!probeNotice || getReducedMotion()) return;
+      const el = probeNoticeRef.current;
+      if (!el) return;
+      gsap.from(el, {
+        y: -8,
+        opacity: 0,
+        duration: 0.28,
+        ease: EASE.out,
+        clearProps: 'opacity,transform',
+      });
+      if (probeNotice.type === 'ok') {
+        gsap.fromTo(
+          el,
+          { boxShadow: '0 0 0 0 rgba(196, 125, 65, 0)' },
+          {
+            boxShadow: '0 0 0 3px rgba(196, 125, 65, 0.3)',
+            duration: 0.35,
+            yoyo: true,
+            repeat: 1,
+            ease: EASE.out,
+            clearProps: 'boxShadow',
+          },
+        );
+      }
+    },
+    { dependencies: [probeNotice?.text, probeNotice?.type] },
+  );
 
   async function handleProbeSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -207,7 +346,7 @@ export function ProjectHistoryView({ user, projects }: ProjectHistoryViewProps) 
   return (
     <div className="space-y-6">
       {/* Header + Accessible Project Tabs + Graph/List Switcher */}
-      <div className="flex flex-wrap items-end justify-between gap-4">
+      <div data-anim className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl font-bold text-[#162019]">Project History</h1>
           <p className="text-sm text-stone-600 mt-1">
@@ -218,10 +357,16 @@ export function ProjectHistoryView({ user, projects }: ProjectHistoryViewProps) 
         <div className="flex flex-wrap items-center gap-3 max-w-full">
           {/* Accessible Project Switcher Tabs */}
           <div
+            ref={projectTabsRef}
             role="tablist"
             aria-label="Accessible projects"
-            className="flex items-center gap-1 p-1 bg-[#F5E7CE] border border-[#E5D3B3] rounded-lg overflow-x-auto max-w-full"
+            className="relative flex items-center gap-1 p-1 bg-[#F5E7CE] border border-[#E5D3B3] rounded-lg overflow-x-auto max-w-full"
           >
+            <span
+              data-nav-indicator
+              aria-hidden="true"
+              className="pointer-events-none absolute top-0 left-0 rounded-md bg-[#FFFDF8] shadow-xs z-0"
+            />
             {projects.map((proj) => {
               const active = proj.id === selectedProjectId;
               return (
@@ -229,11 +374,12 @@ export function ProjectHistoryView({ user, projects }: ProjectHistoryViewProps) 
                   key={proj.id}
                   type="button"
                   role="tab"
+                  data-slide-active={active ? 'true' : undefined}
                   aria-selected={active}
                   onClick={() => setSelectedProjectId(proj.id)}
-                  className={`px-3.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                  className={`relative z-10 px-3.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
                     active
-                      ? 'bg-[#FFFDF8] text-[#09291B] shadow-xs'
+                      ? 'text-[#09291B]'
                       : 'text-stone-600 hover:text-[#162019]'
                   }`}
                 >
@@ -244,14 +390,23 @@ export function ProjectHistoryView({ user, projects }: ProjectHistoryViewProps) 
           </div>
 
           {/* Document Graph / List View Switcher */}
-          <div className="flex items-center gap-1 p-1 bg-[#F5E7CE] border border-[#E5D3B3] rounded-lg shrink-0">
+          <div
+            ref={viewSwitchRef}
+            className="relative flex items-center gap-1 p-1 bg-[#F5E7CE] border border-[#E5D3B3] rounded-lg shrink-0"
+          >
+            <span
+              data-nav-indicator
+              aria-hidden="true"
+              className="pointer-events-none absolute top-0 left-0 rounded-md bg-[#FFFDF8] shadow-xs z-0"
+            />
             <button
               type="button"
+              data-slide-active={viewMode === 'graph' ? 'true' : undefined}
               aria-pressed={viewMode === 'graph'}
               onClick={() => setViewMode('graph')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+              className={`relative z-10 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
                 viewMode === 'graph'
-                  ? 'bg-[#FFFDF8] text-[#09291B] shadow-xs'
+                  ? 'text-[#09291B]'
                   : 'text-stone-600 hover:text-[#162019]'
               }`}
             >
@@ -260,11 +415,12 @@ export function ProjectHistoryView({ user, projects }: ProjectHistoryViewProps) 
             </button>
             <button
               type="button"
+              data-slide-active={viewMode === 'list' ? 'true' : undefined}
               aria-pressed={viewMode === 'list'}
               onClick={() => setViewMode('list')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+              className={`relative z-10 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
                 viewMode === 'list'
-                  ? 'bg-[#FFFDF8] text-[#09291B] shadow-xs'
+                  ? 'text-[#09291B]'
                   : 'text-stone-600 hover:text-[#162019]'
               }`}
             >
@@ -288,33 +444,37 @@ export function ProjectHistoryView({ user, projects }: ProjectHistoryViewProps) 
       )}
 
       {history && (
-        <>
+        <div ref={historyStageRef} className="space-y-6">
           {/* 1. Head Card (Status & Warnings) */}
-          <ProjectHistoryHeadCard
-            head={history.head}
-            onSelectUnitNode={(unitId) => {
-              const target =
-                history.nodes.find((n) => n.id === unitId) ||
-                history.nodes.find((n) => n.conflictCompetingUnit?.id === unitId);
-              if (viewMode === 'graph') {
-                const unitDocId =
-                  target?.sourceDocId ||
-                  history.memoryUnits?.find((u) => u.id === unitId)?.sourceDocId;
-                if (unitDocId) setRequestedDocId(unitDocId);
-              } else if (target) {
-                setSelectedNodeId(target.id);
-              }
-            }}
-          />
+          <div data-project-stage data-anim>
+            <ProjectHistoryHeadCard
+              head={history.head}
+              onSelectUnitNode={(unitId) => {
+                const target =
+                  history.nodes.find((n) => n.id === unitId) ||
+                  history.nodes.find((n) => n.conflictCompetingUnit?.id === unitId);
+                if (viewMode === 'graph') {
+                  const unitDocId =
+                    target?.sourceDocId ||
+                    history.memoryUnits?.find((u) => u.id === unitId)?.sourceDocId;
+                  if (unitDocId) setRequestedDocId(unitDocId);
+                } else if (target) {
+                  setSelectedNodeId(target.id);
+                }
+              }}
+            />
+          </div>
 
           {/* 2. Live Echo Probe Box ("Paste your current problem") */}
           <section
+            data-project-stage
+            data-anim
             aria-labelledby="echo-probe-heading"
             className="bg-[#FFFDF8] border border-[#E5D3B3] shadow-[0_2px_16px_rgba(186,142,66,0.08)] rounded-xl p-5 space-y-3"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <Radar className="w-4 h-4 text-amber-700 shrink-0" />
+                <Radar ref={probeRadarRef} className="w-4 h-4 text-amber-700 shrink-0" />
                 <h2 id="echo-probe-heading" className="font-display text-sm font-semibold text-[#162019]">
                   Paste Your Current Problem — Live Echo Probe
                 </h2>
@@ -336,18 +496,36 @@ export function ProjectHistoryView({ user, projects }: ProjectHistoryViewProps) 
                 placeholder="e.g., Webhook workers are hitting Redis ETIMEDOUT with maxConnections=10 under burst traffic..."
                 className="flex-1 min-w-0 px-3.5 py-2 text-sm border border-[#DCC6A1] bg-[#FCF5E7] text-[#162019] placeholder:text-stone-400 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0C3320]/20 focus:border-[#0C3320]"
               />
-              <button
-                type="submit"
-                disabled={probing}
-                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-medium text-[#FFF9EE] bg-[#0C3320] hover:bg-[#082416] disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
+              <ClickSpark
+                sparkColor="#C47D41"
+                disabled={!motionEnabled}
+                className="inline-block !w-auto !h-auto shrink-0"
               >
-                <Sparkles className="w-3.5 h-3.5" />
-                {probing ? 'Probing Memory...' : 'Probe for Echoes'}
-              </button>
+                <button
+                  type="submit"
+                  disabled={probing}
+                  className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-medium text-[#FFF9EE] bg-[#0C3320] hover:bg-[#082416] disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  {probing && motionEnabled ? (
+                    <ShinyText
+                      text="Probing Memory..."
+                      color="#FFF9EE"
+                      shineColor="#E5C185"
+                      speed={2.2}
+                    />
+                  ) : probing ? (
+                    'Probing Memory...'
+                  ) : (
+                    'Probe for Echoes'
+                  )}
+                </button>
+              </ClickSpark>
             </form>
 
             {probeNotice && (
               <div
+                ref={probeNoticeRef}
                 role="status"
                 className={`px-3.5 py-2 rounded-lg border text-xs ${
                   probeNotice.type === 'ok'
@@ -361,16 +539,17 @@ export function ProjectHistoryView({ user, projects }: ProjectHistoryViewProps) 
           </section>
 
           {/* 3. Main Workspace: Full-Width FlowArcNesting Document Graph OR List View */}
-          {viewMode === 'graph' ? (
-            <ProjectHistoryGraph
-              project={history.project}
-              documents={graphDocuments}
-              memoryUnits={history.memoryUnits || []}
-              historyNodes={history.nodes}
-              requestedDocId={requestedDocId}
-              onClearRequestedDoc={() => setRequestedDocId(null)}
-            />
-          ) : (
+          <div data-project-stage data-anim>
+            {viewMode === 'graph' ? (
+              <ProjectHistoryGraph
+                project={history.project}
+                documents={graphDocuments}
+                memoryUnits={history.memoryUnits || []}
+                historyNodes={history.nodes}
+                requestedDocId={requestedDocId}
+                onClearRequestedDoc={() => setRequestedDocId(null)}
+              />
+            ) : (
             <div className="space-y-4">
               {/* List View Filters */}
               <section
@@ -487,7 +666,7 @@ export function ProjectHistoryView({ user, projects }: ProjectHistoryViewProps) 
               </section>
 
               <div className={`grid grid-cols-1 gap-6 items-start ${selectedNode ? 'xl:grid-cols-12' : ''}`}>
-                <div className={selectedNode ? 'xl:col-span-7 min-w-0' : 'min-w-0'}>
+                <div ref={listTableRef} className={selectedNode ? 'xl:col-span-7 min-w-0' : 'min-w-0'}>
                   <div
                     data-testid="project-history-table"
                     className="bg-[#FFFDF8] border border-[#E5D3B3] shadow-[0_2px_16px_rgba(186,142,66,0.08)] rounded-xl overflow-hidden"
@@ -516,6 +695,7 @@ export function ProjectHistoryView({ user, projects }: ProjectHistoryViewProps) 
                               return (
                                 <tr
                                   key={node.id}
+                                  data-batch-row
                                   className={`transition-colors ${
                                     selected ? 'bg-[#EAF4EE]/70' : 'hover:bg-[#FCF5E7]/80'
                                   }`}
@@ -544,15 +724,10 @@ export function ProjectHistoryView({ user, projects }: ProjectHistoryViewProps) 
                                     )}
                                   </td>
                                   <td className="py-3 px-4 max-w-md">
-                                    <p
-                                      className={`font-medium truncate ${
-                                        node.status === 'superseded'
-                                          ? 'text-stone-400 line-through'
-                                          : 'text-[#162019]'
-                                      }`}
-                                    >
-                                      {node.title}
-                                    </p>
+                                    <ListNodeTitle
+                                      title={node.title}
+                                      superseded={node.status === 'superseded'}
+                                    />
                                     <p className="text-[11px] text-stone-500 truncate">
                                       {node.locked ? 'Restricted source' : node.topic}
                                       {node.kind === 'echo' && node.echoMatchedProjectName
@@ -626,8 +801,9 @@ export function ProjectHistoryView({ user, projects }: ProjectHistoryViewProps) 
                 )}
               </div>
             </div>
-          )}
-        </>
+            )}
+          </div>
+        </div>
       )}
     </div>
   );

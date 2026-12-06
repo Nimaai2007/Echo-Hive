@@ -164,7 +164,7 @@ export class EchoHiveEngine {
       {
         id: 'aud-01',
         userId: 'user-manager',
-        userEmail: 'elena.manager@meridian-labs.io',
+        userEmail: 'elena.manager@echohive.io',
         userRole: 'manager',
         action: 'chat_query',
         queryOrTarget: 'Summarize Project Chimera M&A budget and SOC2 audit findings',
@@ -175,7 +175,7 @@ export class EchoHiveEngine {
       {
         id: 'aud-02',
         userId: 'user-viewer',
-        userEmail: 'priya.viewer@meridian-labs.io',
+        userEmail: 'priya.viewer@echohive.io',
         userRole: 'viewer',
         action: 'chat_query',
         queryOrTarget: 'Why did Project Atlas reverse its JWT localStorage decision?',
@@ -861,7 +861,7 @@ export class EchoHiveEngine {
     }
 
     // 2. Strict organizational, project, artifact, and internal-fact markers -> Org Memory
-    const projectTerms = new Set<string>(['meridian', 'nordicledger', 'atlas', 'beacon', 'chimera']);
+    const projectTerms = new Set<string>(['echohive', 'nordicledger', 'atlas', 'beacon', 'chimera']);
     for (const proj of this.projects) {
       projectTerms.add(proj.id.toLowerCase());
       projectTerms.add(proj.code.toLowerCase());

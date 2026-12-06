@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  Check,
   FilePlus2,
   FolderInput,
   FolderOpen,
@@ -8,6 +9,7 @@ import {
   MicOff,
   Plus,
   RefreshCw,
+  ShieldAlert,
   ShieldCheck,
   Trash2,
   X,
@@ -22,6 +24,26 @@ import type {
   SttStatus,
 } from '../shared/types';
 import { apiFetch, formatDateTime } from '../lib/api';
+import { EASE, gsap, useGSAP } from '@/src/motion/gsap';
+import { getReducedMotion, useMotionEnabled } from '@/src/motion/motionOK';
+import { useSlidingIndicator } from '@/src/motion/hooks/useSlidingIndicator';
+import { useSpotlight } from '@/src/motion/hooks/useSpotlight';
+import CountUp from './reactbits/CountUp';
+
+function SpotlightProjectCard({
+  children,
+  className,
+}: {
+  children: React.ReactNode;
+  className: string;
+}) {
+  const { spotlightHandlers, spotlightStyle } = useSpotlight('rgba(196, 125, 65, 0.16)', 240);
+  return (
+    <div data-project-card style={spotlightStyle} className={className} {...spotlightHandlers}>
+      {children}
+    </div>
+  );
+}
 
 interface SourcesViewProps {
   user: PublicUser;
@@ -114,6 +136,179 @@ export function SourcesView({ user, onProjectsUpdated }: SourcesViewProps) {
   const [audioAcl, setAudioAcl] = useState<AclLevel>('public');
   const [selectedAudio, setSelectedAudio] = useState<File | null>(null);
   const [transcribing, setTranscribing] = useState(false);
+
+  const motionEnabled = useMotionEnabled();
+  const uploadModeGroupRef = useRef<HTMLDivElement>(null);
+  const uploadPanelRef = useRef<HTMLDivElement>(null);
+  const selectedFileChipRef = useRef<HTMLDivElement>(null);
+  const scanBarRef = useRef<HTMLDivElement>(null);
+  const feedbackRef = useRef<HTMLDivElement>(null);
+  const folderRowsRef = useRef<HTMLDivElement>(null);
+
+  useSlidingIndicator(uploadModeGroupRef, uploadMode, { mode: 'horizontal', duration: 0.25 });
+
+  // D1: Crossfade/slide Upload File <-> Paste Text form panel
+  useGSAP(
+    () => {
+      if (getReducedMotion() || !uploadPanelRef.current) return;
+      gsap.from(uploadPanelRef.current, {
+        opacity: 0,
+        x: 12,
+        duration: 0.25,
+        ease: EASE.out,
+        clearProps: 'opacity,transform',
+      });
+    },
+    { dependencies: [uploadMode] },
+  );
+
+  // D2: Pop selected file chip
+  useGSAP(
+    () => {
+      if (!selectedUploadFile || getReducedMotion() || !selectedFileChipRef.current) return;
+      gsap.from(selectedFileChipRef.current, {
+        scale: 0.9,
+        opacity: 0,
+        duration: 0.25,
+        ease: EASE.pop,
+        clearProps: 'opacity,transform',
+      });
+    },
+    { dependencies: [selectedUploadFile?.name] },
+  );
+
+  // D2: 2px indeterminate scan bar sweep under submit while addingToProject
+  useEffect(() => {
+    const bar = scanBarRef.current;
+    if (!addingToProject || !bar || getReducedMotion()) return;
+    const tween = gsap.fromTo(
+      bar,
+      { xPercent: -100 },
+      { xPercent: 250, duration: 1.05, ease: 'power1.inOut', repeat: -1 },
+    );
+    return () => {
+      tween.kill();
+    };
+  }, [addingToProject]);
+
+  // D3: Slide down status feedback notice
+  useGSAP(
+    () => {
+      if (!feedback || getReducedMotion() || !feedbackRef.current) return;
+      gsap.from(feedbackRef.current, {
+        y: -8,
+        opacity: 0,
+        duration: 0.28,
+        ease: EASE.out,
+        clearProps: 'opacity,transform',
+      });
+    },
+    { dependencies: [feedback?.text, feedback?.type] },
+  );
+
+  // D3: Animate folder ingest result rows by status
+  useGSAP(
+    () => {
+      if (!folderSummary || getReducedMotion() || !folderRowsRef.current) return;
+      const rows = Array.from(folderRowsRef.current.querySelectorAll<HTMLElement>('[data-ingest-row]'));
+      if (rows.length === 0) return;
+
+      const mm = gsap.matchMedia();
+      mm.add('(prefers-reduced-motion: no-preference)', () => {
+        rows.forEach((row, idx) => {
+          const status = row.dataset.ingestRow;
+          const delay = idx * 0.05;
+
+          if (status === 'skipped_unchanged') {
+            gsap.fromTo(
+              row,
+              { x: -10, opacity: 0 },
+              { x: 0, opacity: 0.7, duration: 0.35, delay, ease: EASE.out, clearProps: 'transform' },
+            );
+            return;
+          }
+
+          gsap.from(row, {
+            opacity: 0,
+            y: 8,
+            duration: 0.3,
+            delay,
+            ease: EASE.out,
+            clearProps: 'opacity,transform',
+          });
+
+          if (status === 'ingested') {
+            gsap.fromTo(
+              row,
+              { borderLeftWidth: '3px', borderLeftColor: '#2B8A57' },
+              {
+                borderLeftColor: 'transparent',
+                duration: 0.7,
+                delay: delay + 0.05,
+                ease: EASE.out,
+                clearProps: 'borderLeftColor,borderLeftWidth',
+              },
+            );
+            const checkShapes = row.querySelectorAll('[data-ingest-check] path, [data-ingest-check] polyline');
+            if (checkShapes.length > 0) {
+              gsap.from(checkShapes, {
+                drawSVG: '0%',
+                duration: 0.35,
+                delay: delay + 0.08,
+                ease: EASE.out,
+                clearProps: 'strokeDasharray,strokeDashoffset',
+              });
+            }
+          } else if (status === 'blocked_secret') {
+            gsap.fromTo(
+              row,
+              { backgroundColor: 'rgba(185, 28, 28, 0.14)' },
+              {
+                backgroundColor: 'rgba(185, 28, 28, 0)',
+                duration: 0.65,
+                delay: delay + 0.05,
+                ease: EASE.out,
+                clearProps: 'backgroundColor',
+              },
+            );
+            gsap.fromTo(
+              row,
+              { x: 0 },
+              {
+                keyframes: [{ x: -4 }, { x: 4 }, { x: -3 }, { x: 3 }, { x: 0 }],
+                duration: 0.35,
+                delay: delay + 0.05,
+                clearProps: 'transform',
+              },
+            );
+            const shield = row.querySelector('[data-ingest-shield]');
+            if (shield) {
+              gsap.fromTo(
+                shield,
+                { scale: 0.7 },
+                { scale: 1, duration: 0.3, delay: delay + 0.05, ease: EASE.pop, clearProps: 'transform' },
+              );
+            }
+          } else if (status === 'failed') {
+            gsap.fromTo(
+              row,
+              { backgroundColor: 'rgba(185, 28, 28, 0.14)' },
+              {
+                backgroundColor: 'rgba(185, 28, 28, 0)',
+                duration: 0.65,
+                delay: delay + 0.05,
+                ease: EASE.out,
+                clearProps: 'backgroundColor',
+              },
+            );
+          }
+        });
+      });
+
+      return () => mm.revert();
+    },
+    { scope: folderRowsRef, dependencies: [folderSummary] },
+  );
 
   const canWrite = user.role !== 'viewer';
   const canWriteRestricted = user.role === 'admin' || user.role === 'manager';
@@ -535,7 +730,7 @@ export function SourcesView({ user, onProjectsUpdated }: SourcesViewProps) {
 
   return (
     <div className="space-y-8">
-      <div className="flex flex-wrap items-end justify-between gap-4">
+      <div data-anim className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl font-bold text-[#162019]">Sources &amp; Ingestion</h1>
           <p className="text-sm text-stone-600 mt-1">
@@ -549,6 +744,7 @@ export function SourcesView({ user, onProjectsUpdated }: SourcesViewProps) {
 
       {feedback && (
         <div
+          ref={feedbackRef}
           role="status"
           className={`px-4 py-3 rounded-lg border text-sm ${
             feedback.type === 'ok'
@@ -562,6 +758,7 @@ export function SourcesView({ user, onProjectsUpdated }: SourcesViewProps) {
 
       {/* Workspace Projects: Add Project & Remove Project */}
       <section
+        data-anim
         aria-labelledby="workspace-projects-heading"
         className="bg-[#FFFDF8] border border-[#E5D3B3] shadow-[0_2px_16px_rgba(186,142,66,0.08)] rounded-xl p-6 space-y-4"
       >
@@ -663,9 +860,9 @@ export function SourcesView({ user, onProjectsUpdated }: SourcesViewProps) {
               const allowedToRemove = canRemoveProject(proj);
 
               return (
-                <div
+                <SpotlightProjectCard
                   key={proj.id}
-                  className="rounded-xl border border-[#E5D3B3] bg-[#FCF5E7]/65 p-4 flex flex-col justify-between gap-3"
+                  className="rounded-xl border border-[#E5D3B3] bg-[#FCF5E7]/65 p-4 flex flex-col justify-between gap-3 transition-[border-color] duration-200 hover:border-[#D4BA8B]"
                 >
                   <div className="space-y-1">
                     <div className="flex items-center justify-between gap-2">
@@ -722,7 +919,7 @@ export function SourcesView({ user, onProjectsUpdated }: SourcesViewProps) {
                       </button>
                     )}
                   </div>
-                </div>
+                </SpotlightProjectCard>
               );
             })}
           </div>
@@ -731,6 +928,7 @@ export function SourcesView({ user, onProjectsUpdated }: SourcesViewProps) {
 
       {/* Direct File / Text Upload: Add to Project */}
       <section
+        data-anim
         aria-labelledby="add-to-project-heading"
         className="bg-[#FFFDF8] border border-[#E5D3B3] shadow-[0_2px_16px_rgba(186,142,66,0.08)] rounded-xl p-6 space-y-4"
       >
@@ -747,13 +945,22 @@ export function SourcesView({ user, onProjectsUpdated }: SourcesViewProps) {
             </p>
           </div>
 
-          <div className="flex items-center gap-1 p-1 bg-[#F5E7CE] border border-[#E5D3B3] rounded-lg shrink-0">
+          <div
+            ref={uploadModeGroupRef}
+            className="relative flex items-center gap-1 p-1 bg-[#F5E7CE] border border-[#E5D3B3] rounded-lg shrink-0"
+          >
+            <span
+              data-nav-indicator
+              aria-hidden="true"
+              className="pointer-events-none absolute top-0 left-0 rounded-md bg-[#FFFDF8] shadow-xs z-0"
+            />
             <button
               type="button"
+              data-slide-active={uploadMode === 'file' ? 'true' : undefined}
               onClick={() => setUploadMode('file')}
-              className={`px-3 py-1 text-xs font-medium rounded-md transition-colors ${
+              className={`relative z-10 px-3 py-1 text-xs font-medium rounded-md transition-colors ${
                 uploadMode === 'file'
-                  ? 'bg-[#FFFDF8] text-[#09291B] shadow-xs'
+                  ? 'text-[#09291B]'
                   : 'text-stone-600 hover:text-[#162019]'
               }`}
             >
@@ -761,10 +968,11 @@ export function SourcesView({ user, onProjectsUpdated }: SourcesViewProps) {
             </button>
             <button
               type="button"
+              data-slide-active={uploadMode === 'text' ? 'true' : undefined}
               onClick={() => setUploadMode('text')}
-              className={`px-3 py-1 text-xs font-medium rounded-md transition-colors ${
+              className={`relative z-10 px-3 py-1 text-xs font-medium rounded-md transition-colors ${
                 uploadMode === 'text'
-                  ? 'bg-[#FFFDF8] text-[#09291B] shadow-xs'
+                  ? 'text-[#09291B]'
                   : 'text-stone-600 hover:text-[#162019]'
               }`}
             >
@@ -774,150 +982,177 @@ export function SourcesView({ user, onProjectsUpdated }: SourcesViewProps) {
         </div>
 
         <form onSubmit={handleAddToProject} className="space-y-3">
-          {uploadMode === 'file' ? (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-end">
-              <div className="lg:col-span-6">
-                <label htmlFor="upload-file-input" className="block text-xs font-medium text-stone-700 mb-1">
-                  Document File
-                </label>
-                <input
-                  ref={uploadFileInputRef}
-                  id="upload-file-input"
-                  type="file"
-                  disabled={!canWrite || addingToProject}
-                  accept=".pdf,.docx,.pptx,.txt,.md,.csv,.xlsx,.eml,.mbox,.zip,.log,.json"
-                  onChange={(e) => setSelectedUploadFile(e.target.files?.[0] || null)}
-                  className="block w-full text-xs text-stone-600 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border file:border-[#DCC6A1] file:text-xs file:font-medium file:bg-[#FCF5E7] file:text-[#0C3320] hover:file:bg-[#F5E7CE] disabled:opacity-60"
-                />
-              </div>
+          <div ref={uploadPanelRef} data-upload-panel>
+            {uploadMode === 'file' ? (
+              <div className="space-y-2.5">
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-end">
+                  <div className="lg:col-span-6">
+                    <label htmlFor="upload-file-input" className="block text-xs font-medium text-stone-700 mb-1">
+                      Document File
+                    </label>
+                    <input
+                      ref={uploadFileInputRef}
+                      id="upload-file-input"
+                      type="file"
+                      disabled={!canWrite || addingToProject}
+                      accept=".pdf,.docx,.pptx,.txt,.md,.csv,.xlsx,.eml,.mbox,.zip,.log,.json"
+                      onChange={(e) => setSelectedUploadFile(e.target.files?.[0] || null)}
+                      className="block w-full text-xs text-stone-600 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border file:border-[#DCC6A1] file:text-xs file:font-medium file:bg-[#FCF5E7] file:text-[#0C3320] hover:file:bg-[#F5E7CE] disabled:opacity-60"
+                    />
+                  </div>
 
-              <div className="lg:col-span-2">
-                <label htmlFor="upload-project-select" className="block text-xs font-medium text-stone-700 mb-1">
-                  Project
-                </label>
-                <select
-                  id="upload-project-select"
-                  disabled={!canWrite || addingToProject}
-                  value={uploadProject}
-                  onChange={(e) => setUploadProject(e.target.value)}
-                  className="w-full px-2.5 py-2 text-sm bg-[#FCF5E7] border border-[#DCC6A1] rounded-lg text-[#162019] focus:outline-none focus:ring-2 focus:ring-[#0C3320] disabled:opacity-60"
-                >
-                  {data.projects.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                  <option value="org-public">Org Public</option>
-                </select>
-              </div>
+                  <div className="lg:col-span-2">
+                    <label htmlFor="upload-project-select" className="block text-xs font-medium text-stone-700 mb-1">
+                      Project
+                    </label>
+                    <select
+                      id="upload-project-select"
+                      disabled={!canWrite || addingToProject}
+                      value={uploadProject}
+                      onChange={(e) => setUploadProject(e.target.value)}
+                      className="w-full px-2.5 py-2 text-sm bg-[#FCF5E7] border border-[#DCC6A1] rounded-lg text-[#162019] focus:outline-none focus:ring-2 focus:ring-[#0C3320] disabled:opacity-60"
+                    >
+                      {data.projects.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name}
+                        </option>
+                      ))}
+                      <option value="org-public">Org Public</option>
+                    </select>
+                  </div>
 
-              <div className="lg:col-span-2">
-                <label htmlFor="upload-acl-select" className="block text-xs font-medium text-stone-700 mb-1">
-                  ACL Level
-                </label>
-                <select
-                  id="upload-acl-select"
-                  disabled={!canWrite || addingToProject}
-                  value={uploadAcl}
-                  onChange={(e) => setUploadAcl(e.target.value as AclLevel)}
-                  className="w-full px-2.5 py-2 text-sm bg-[#FCF5E7] border border-[#DCC6A1] rounded-lg text-[#162019] focus:outline-none focus:ring-2 focus:ring-[#0C3320] disabled:opacity-60"
-                >
-                  <option value="public">Public</option>
-                  <option value="member">Member</option>
-                  {canWriteRestricted && <option value="restricted">Restricted</option>}
-                </select>
-              </div>
+                  <div className="lg:col-span-2">
+                    <label htmlFor="upload-acl-select" className="block text-xs font-medium text-stone-700 mb-1">
+                      ACL Level
+                    </label>
+                    <select
+                      id="upload-acl-select"
+                      disabled={!canWrite || addingToProject}
+                      value={uploadAcl}
+                      onChange={(e) => setUploadAcl(e.target.value as AclLevel)}
+                      className="w-full px-2.5 py-2 text-sm bg-[#FCF5E7] border border-[#DCC6A1] rounded-lg text-[#162019] focus:outline-none focus:ring-2 focus:ring-[#0C3320] disabled:opacity-60"
+                    >
+                      <option value="public">Public</option>
+                      <option value="member">Member</option>
+                      {canWriteRestricted && <option value="restricted">Restricted</option>}
+                    </select>
+                  </div>
 
-              <div className="lg:col-span-2">
-                <button
-                  type="submit"
-                  disabled={!canWrite || addingToProject || !selectedUploadFile}
-                  className="w-full py-2 px-4 text-sm font-medium text-[#FFF9EE] bg-[#0C3320] hover:bg-[#082416] disabled:opacity-45 rounded-lg transition-colors whitespace-nowrap shrink-0"
-                >
-                  {addingToProject ? 'Adding...' : 'Add to Project'}
-                </button>
+                  <div className="lg:col-span-2">
+                    <button
+                      type="submit"
+                      disabled={!canWrite || addingToProject || !selectedUploadFile}
+                      className="w-full py-2 px-4 text-sm font-medium text-[#FFF9EE] bg-[#0C3320] hover:bg-[#082416] disabled:opacity-45 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                    >
+                      {addingToProject ? 'Adding...' : 'Add to Project'}
+                    </button>
+                  </div>
+                </div>
+
+                {selectedUploadFile && (
+                  <div
+                    ref={selectedFileChipRef}
+                    data-selected-file-chip
+                    className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#EAF4EE] border border-[#BFD9C9] text-xs font-mono text-[#0C3320]"
+                  >
+                    <span>{selectedUploadFile.name}</span>
+                    <span className="text-stone-500">
+                      ({Math.max(1, Math.round(selectedUploadFile.size / 1024))} KB)
+                    </span>
+                  </div>
+                )}
               </div>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-end">
-                <div className="lg:col-span-6">
-                  <label htmlFor="paste-doc-title" className="block text-xs font-medium text-stone-700 mb-1">
-                    Document / Decision Title
+            ) : (
+              <div className="space-y-3">
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-end">
+                  <div className="lg:col-span-6">
+                    <label htmlFor="paste-doc-title" className="block text-xs font-medium text-stone-700 mb-1">
+                      Document / Decision Title
+                    </label>
+                    <input
+                      id="paste-doc-title"
+                      type="text"
+                      disabled={!canWrite || addingToProject}
+                      value={pasteTitle}
+                      onChange={(e) => setPasteTitle(e.target.value)}
+                      placeholder="e.g., ADR-024: Reversal to FIDO2 WebAuthn Passkey Sessions"
+                      className="w-full px-3 py-2 text-sm bg-[#FCF5E7] border border-[#DCC6A1] rounded-lg text-[#162019] placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-[#0C3320] disabled:opacity-60"
+                    />
+                  </div>
+
+                  <div className="lg:col-span-2">
+                    <label htmlFor="paste-project-select" className="block text-xs font-medium text-stone-700 mb-1">
+                      Project
+                    </label>
+                    <select
+                      id="paste-project-select"
+                      disabled={!canWrite || addingToProject}
+                      value={uploadProject}
+                      onChange={(e) => setUploadProject(e.target.value)}
+                      className="w-full px-2.5 py-2 text-sm bg-[#FCF5E7] border border-[#DCC6A1] rounded-lg text-[#162019] focus:outline-none focus:ring-2 focus:ring-[#0C3320] disabled:opacity-60"
+                    >
+                      {data.projects.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name}
+                        </option>
+                      ))}
+                      <option value="org-public">Org Public</option>
+                    </select>
+                  </div>
+
+                  <div className="lg:col-span-2">
+                    <label htmlFor="paste-acl-select" className="block text-xs font-medium text-stone-700 mb-1">
+                      ACL Level
+                    </label>
+                    <select
+                      id="paste-acl-select"
+                      disabled={!canWrite || addingToProject}
+                      value={uploadAcl}
+                      onChange={(e) => setUploadAcl(e.target.value as AclLevel)}
+                      className="w-full px-2.5 py-2 text-sm bg-[#FCF5E7] border border-[#DCC6A1] rounded-lg text-[#162019] focus:outline-none focus:ring-2 focus:ring-[#0C3320] disabled:opacity-60"
+                    >
+                      <option value="public">Public</option>
+                      <option value="member">Member</option>
+                      {canWriteRestricted && <option value="restricted">Restricted</option>}
+                    </select>
+                  </div>
+
+                  <div className="lg:col-span-2">
+                    <button
+                      type="submit"
+                      disabled={!canWrite || addingToProject || !pasteTitle.trim() || !pasteContent.trim()}
+                      className="w-full py-2 px-4 text-sm font-medium text-[#FFF9EE] bg-[#0C3320] hover:bg-[#082416] disabled:opacity-45 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                    >
+                      {addingToProject ? 'Adding...' : 'Add to Project'}
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label htmlFor="paste-doc-content" className="block text-xs font-medium text-stone-700 mb-1">
+                    Content / Meeting Transcript
                   </label>
-                  <input
-                    id="paste-doc-title"
-                    type="text"
+                  <textarea
+                    id="paste-doc-content"
+                    rows={3}
                     disabled={!canWrite || addingToProject}
-                    value={pasteTitle}
-                    onChange={(e) => setPasteTitle(e.target.value)}
-                    placeholder="e.g., ADR-024: Reversal to FIDO2 WebAuthn Passkey Sessions"
+                    value={pasteContent}
+                    onChange={(e) => setPasteContent(e.target.value)}
+                    placeholder="Paste architectural decisions, meeting notes, or reversal rationale..."
                     className="w-full px-3 py-2 text-sm bg-[#FCF5E7] border border-[#DCC6A1] rounded-lg text-[#162019] placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-[#0C3320] disabled:opacity-60"
                   />
                 </div>
-
-                <div className="lg:col-span-2">
-                  <label htmlFor="paste-project-select" className="block text-xs font-medium text-stone-700 mb-1">
-                    Project
-                  </label>
-                  <select
-                    id="paste-project-select"
-                    disabled={!canWrite || addingToProject}
-                    value={uploadProject}
-                    onChange={(e) => setUploadProject(e.target.value)}
-                    className="w-full px-2.5 py-2 text-sm bg-[#FCF5E7] border border-[#DCC6A1] rounded-lg text-[#162019] focus:outline-none focus:ring-2 focus:ring-[#0C3320] disabled:opacity-60"
-                  >
-                    {data.projects.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                      </option>
-                    ))}
-                    <option value="org-public">Org Public</option>
-                  </select>
-                </div>
-
-                <div className="lg:col-span-2">
-                  <label htmlFor="paste-acl-select" className="block text-xs font-medium text-stone-700 mb-1">
-                    ACL Level
-                  </label>
-                  <select
-                    id="paste-acl-select"
-                    disabled={!canWrite || addingToProject}
-                    value={uploadAcl}
-                    onChange={(e) => setUploadAcl(e.target.value as AclLevel)}
-                    className="w-full px-2.5 py-2 text-sm bg-[#FCF5E7] border border-[#DCC6A1] rounded-lg text-[#162019] focus:outline-none focus:ring-2 focus:ring-[#0C3320] disabled:opacity-60"
-                  >
-                    <option value="public">Public</option>
-                    <option value="member">Member</option>
-                    {canWriteRestricted && <option value="restricted">Restricted</option>}
-                  </select>
-                </div>
-
-                <div className="lg:col-span-2">
-                  <button
-                    type="submit"
-                    disabled={!canWrite || addingToProject || !pasteTitle.trim() || !pasteContent.trim()}
-                    className="w-full py-2 px-4 text-sm font-medium text-[#FFF9EE] bg-[#0C3320] hover:bg-[#082416] disabled:opacity-45 rounded-lg transition-colors whitespace-nowrap shrink-0"
-                  >
-                    {addingToProject ? 'Adding...' : 'Add to Project'}
-                  </button>
-                </div>
               </div>
+            )}
+          </div>
 
-              <div>
-                <label htmlFor="paste-doc-content" className="block text-xs font-medium text-stone-700 mb-1">
-                  Content / Meeting Transcript
-                </label>
-                <textarea
-                  id="paste-doc-content"
-                  rows={3}
-                  disabled={!canWrite || addingToProject}
-                  value={pasteContent}
-                  onChange={(e) => setPasteContent(e.target.value)}
-                  placeholder="Paste architectural decisions, meeting notes, or reversal rationale..."
-                  className="w-full px-3 py-2 text-sm bg-[#FCF5E7] border border-[#DCC6A1] rounded-lg text-[#162019] placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-[#0C3320] disabled:opacity-60"
-                />
-              </div>
+          {addingToProject && (
+            <div className="relative h-0.5 w-full bg-[#EFE1C9] overflow-hidden rounded-full">
+              <div
+                ref={scanBarRef}
+                data-upload-scanbar
+                className="h-full w-1/3 bg-[#2B8A57] rounded-full"
+              />
             </div>
           )}
         </form>
@@ -925,6 +1160,7 @@ export function SourcesView({ user, onProjectsUpdated }: SourcesViewProps) {
 
       {/* Project Folder Path Ingestion */}
       <section
+        data-anim
         aria-labelledby="folder-ingest-heading"
         className="bg-[#FFFDF8] border border-[#E5D3B3] shadow-[0_2px_16px_rgba(186,142,66,0.08)] rounded-xl p-6 space-y-4"
       >
@@ -1062,12 +1298,29 @@ export function SourcesView({ user, onProjectsUpdated }: SourcesViewProps) {
               </div>
               <div className="flex flex-wrap items-center gap-4 font-mono tabular-nums text-stone-600">
                 <span className="text-emerald-800 font-medium">
-                  {folderSummary.ingestedCount} ingested
+                  {motionEnabled ? (
+                    <CountUp to={folderSummary.ingestedCount} duration={0.9} trigger="load" />
+                  ) : (
+                    folderSummary.ingestedCount
+                  )}{' '}
+                  ingested
                 </span>
-                <span>{folderSummary.skippedUnchangedCount} unchanged</span>
+                <span>
+                  {motionEnabled ? (
+                    <CountUp to={folderSummary.skippedUnchangedCount} duration={0.9} trigger="load" />
+                  ) : (
+                    folderSummary.skippedUnchangedCount
+                  )}{' '}
+                  unchanged
+                </span>
                 {folderSummary.blockedSecretCount > 0 && (
                   <span className="text-red-700 font-medium">
-                    {folderSummary.blockedSecretCount} blocked
+                    {motionEnabled ? (
+                      <CountUp to={folderSummary.blockedSecretCount} duration={0.9} trigger="load" />
+                    ) : (
+                      folderSummary.blockedSecretCount
+                    )}{' '}
+                    blocked
                   </span>
                 )}
                 {folderSummary.skippedUnsupportedCount > 0 && (
@@ -1080,10 +1333,14 @@ export function SourcesView({ user, onProjectsUpdated }: SourcesViewProps) {
             </div>
 
             {folderSummary.files.length > 0 ? (
-              <div className="max-h-56 overflow-y-auto border border-[#E5D3B3] rounded-lg divide-y divide-[#EFE1C9]">
+              <div
+                ref={folderRowsRef}
+                className="max-h-56 overflow-y-auto border border-[#E5D3B3] rounded-lg divide-y divide-[#EFE1C9]"
+              >
                 {folderSummary.files.map((item) => (
                   <div
                     key={item.path}
+                    data-ingest-row={item.status}
                     className="px-3 py-2 text-xs flex flex-wrap items-center justify-between gap-2"
                   >
                     <div className="min-w-0">
@@ -1099,7 +1356,7 @@ export function SourcesView({ user, onProjectsUpdated }: SourcesViewProps) {
                         </span>
                       )}
                       <span
-                        className={`font-medium ${
+                        className={`inline-flex items-center gap-1 font-medium ${
                           item.status === 'ingested'
                             ? 'text-emerald-800'
                             : item.status === 'skipped_unchanged'
@@ -1107,6 +1364,12 @@ export function SourcesView({ user, onProjectsUpdated }: SourcesViewProps) {
                               : 'text-red-700'
                         }`}
                       >
+                        {item.status === 'ingested' && (
+                          <Check data-ingest-check className="w-3 h-3 text-emerald-700" />
+                        )}
+                        {item.status === 'blocked_secret' && (
+                          <ShieldAlert data-ingest-shield className="w-3 h-3 text-red-700" />
+                        )}
                         {item.status === 'ingested'
                           ? 'Ingested'
                           : item.status === 'skipped_unchanged'
@@ -1129,7 +1392,7 @@ export function SourcesView({ user, onProjectsUpdated }: SourcesViewProps) {
       </section>
 
       {/* Connectors Grid */}
-      <section aria-labelledby="connectors-heading">
+      <section data-anim aria-labelledby="connectors-heading">
         <div className="flex items-center justify-between mb-3">
           <h2 id="connectors-heading" className="font-display text-base font-semibold text-[#162019]">
             Data Connectors
@@ -1181,7 +1444,7 @@ export function SourcesView({ user, onProjectsUpdated }: SourcesViewProps) {
       </section>
 
       {/* Audio Transcription Upload (Hugging Face Trelis/whisper-small-llm-lingo via env) */}
-      <section>
+      <section data-anim>
         <form
           onSubmit={handleAudioUpload}
           className={`border rounded-xl p-6 space-y-3 shadow-[0_2px_16px_rgba(186,142,66,0.08)] ${
@@ -1295,7 +1558,7 @@ export function SourcesView({ user, onProjectsUpdated }: SourcesViewProps) {
       </section>
 
       {/* Accessible Document Index Table */}
-      <section className="bg-[#FFFDF8] border border-[#E5D3B3] shadow-[0_2px_16px_rgba(186,142,66,0.08)] rounded-xl overflow-hidden">
+      <section data-anim className="bg-[#FFFDF8] border border-[#E5D3B3] shadow-[0_2px_16px_rgba(186,142,66,0.08)] rounded-xl overflow-hidden">
         <div className="px-5 py-4 border-b border-[#E5D3B3] bg-[#FCF3E3]/70 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <ShieldCheck className="w-4 h-4 text-[#0C3320]" />

@@ -21,32 +21,32 @@ interface GoldCase {
 }
 
 const GOLD_QA: GoldCase[] = [
-  { id: 'Q01', userEmail: 'elena.manager@meridian-labs.io', question: 'What caused Atlas webhook workers to stall with Redis ETIMEDOUT in PM-2026-014?', expectedDocIds: ['doc-01'], expectedKeywords: ['maxConnections=10', 'eviction'] },
-  { id: 'Q02', userEmail: 'marcus.member@meridian-labs.io', question: 'What exact Redis pool parameters fixed Atlas socket exhaustion in PR #142?', expectedDocIds: ['doc-01', 'doc-02'], expectedKeywords: ['64', '15000', '48'] },
-  { id: 'Q03', userEmail: 'priya.viewer@meridian-labs.io', question: 'What p99 latency improvement did Project Atlas achieve after fixing Redis pool exhaustion?', expectedDocIds: ['doc-01'], expectedKeywords: ['4,200ms', '38ms'] },
-  { id: 'Q04', userEmail: 'priya.viewer@meridian-labs.io', question: 'What did ADR-007 originally decide for dashboard authentication sessions?', expectedDocIds: ['doc-03'], expectedKeywords: ['24-hour', 'localStorage'] },
-  { id: 'Q05', userEmail: 'priya.viewer@meridian-labs.io', question: 'Why did Project Atlas reverse ADR-007 in ADR-019?', expectedDocIds: ['doc-04'], expectedKeywords: ['XSS', '15-minute', 'HttpOnly'] },
-  { id: 'Q06', userEmail: 'marcus.member@meridian-labs.io', question: 'Who owns ADR-019 memory-bound access tokens and rotating refresh cookies?', expectedDocIds: ['doc-04'], expectedKeywords: ['Alex Rivera'] },
-  { id: 'Q07', userEmail: 'priya.viewer@meridian-labs.io', question: 'What is the maximum Redis cache TTL allowed by Atlas Billing API Caching Spec v2.1?', expectedDocIds: ['doc-05'], expectedKeywords: ['5 minutes', '300 seconds'] },
-  { id: 'Q08', userEmail: 'elena.manager@meridian-labs.io', question: 'What cache TTL did the May Q2 cost reduction email directive mandate across Atlas API endpoints?', expectedDocIds: ['doc-06'], expectedKeywords: ['60 minutes', '3600 seconds'] },
-  { id: 'Q09', userEmail: 'priya.viewer@meridian-labs.io', question: 'When is the Atlas v3.4 Zero-Downtime Billing Cutover and code freeze scheduled?', expectedDocIds: ['doc-07'], expectedKeywords: ['2026-12-12', '2026-12-08'] },
-  { id: 'Q10', userEmail: 'marcus.member@meridian-labs.io', question: 'What warning appeared in atlas-edge-us-east-1 production logs regarding billing-quota-cache?', expectedDocIds: ['doc-08'], expectedKeywords: ['300s', '3600s'] },
-  { id: 'Q11', userEmail: 'marcus.member@meridian-labs.io', question: 'Why is Beacon webhook relay stalling in GitHub Issue #412?', expectedDocIds: ['doc-09'], expectedKeywords: ['ETIMEDOUT', 'maxConnections=10'] },
-  { id: 'Q12', userEmail: 'marcus.member@meridian-labs.io', question: 'Did commit c41b8e2 retry jitter resolve Beacon Redis socket ETIMEDOUT starvation?', expectedDocIds: ['doc-10'], expectedKeywords: ['NOT resolve', '#412'] },
-  { id: 'Q13', userEmail: 'elena.manager@meridian-labs.io', question: 'How long does Beacon retain failed partner webhooks in its PostgreSQL Dead-Letter Queue under ADR-B04?', expectedDocIds: ['doc-11'], expectedKeywords: ['14 days', '5 delivery retries'] },
-  { id: 'Q14', userEmail: 'marcus.member@meridian-labs.io', question: 'What is the Beacon EU-West regional launch deadline and readiness review date?', expectedDocIds: ['doc-12'], expectedKeywords: ['2026-12-18', '2026-12-10'] },
-  { id: 'Q15', userEmail: 'elena.manager@meridian-labs.io', question: 'What isolation level and external beta release date does the Project Chimera public ledger roadmap target?', expectedDocIds: ['doc-14'], expectedKeywords: ['serializable', '2027-01-20'] },
-  { id: 'Q16', userEmail: 'elena.manager@meridian-labs.io', question: 'What is the confidential Project Chimera acquisition budget for NordicLedger AB?', expectedDocIds: ['doc-sec-01'], expectedKeywords: ['$14.5M', 'NordicLedger'] },
-  { id: 'Q17', userEmail: 'alex.admin@meridian-labs.io', question: 'What was SOC2 penetration audit finding CHM-CRIT-02 in Project Chimera?', expectedDocIds: ['doc-sec-01'], expectedKeywords: ['HMAC', 'constant-time'] },
-  { id: 'Q18', userEmail: 'elena.manager@meridian-labs.io', question: 'What escrow holdback percentage applies to the NordicLedger AB acquisition deal?', expectedDocIds: ['doc-sec-02'], expectedKeywords: ['15%', 'escrow'] },
-  { id: 'Q19', userEmail: 'priya.viewer@meridian-labs.io', question: 'What is Meridian Labs Sev-1 incident acknowledgement and postmortem SLA?', expectedDocIds: ['doc-17'], expectedKeywords: ['15 minutes', '48 hours'] },
-  { id: 'Q20', userEmail: 'priya.viewer@meridian-labs.io', question: 'What was the Q1 synthetic load test p99 latency at 2500 rps?', expectedDocIds: ['doc-18'], expectedKeywords: ['2500', '38'] },
+  { id: 'Q01', userEmail: 'elena.manager@echohive.io', question: 'What caused Atlas webhook workers to stall with Redis ETIMEDOUT in PM-2026-014?', expectedDocIds: ['doc-01'], expectedKeywords: ['maxConnections=10', 'eviction'] },
+  { id: 'Q02', userEmail: 'marcus.member@echohive.io', question: 'What exact Redis pool parameters fixed Atlas socket exhaustion in PR #142?', expectedDocIds: ['doc-01', 'doc-02'], expectedKeywords: ['64', '15000', '48'] },
+  { id: 'Q03', userEmail: 'priya.viewer@echohive.io', question: 'What p99 latency improvement did Project Atlas achieve after fixing Redis pool exhaustion?', expectedDocIds: ['doc-01'], expectedKeywords: ['4,200ms', '38ms'] },
+  { id: 'Q04', userEmail: 'priya.viewer@echohive.io', question: 'What did ADR-007 originally decide for dashboard authentication sessions?', expectedDocIds: ['doc-03'], expectedKeywords: ['24-hour', 'localStorage'] },
+  { id: 'Q05', userEmail: 'priya.viewer@echohive.io', question: 'Why did Project Atlas reverse ADR-007 in ADR-019?', expectedDocIds: ['doc-04'], expectedKeywords: ['XSS', '15-minute', 'HttpOnly'] },
+  { id: 'Q06', userEmail: 'marcus.member@echohive.io', question: 'Who owns ADR-019 memory-bound access tokens and rotating refresh cookies?', expectedDocIds: ['doc-04'], expectedKeywords: ['Alex Rivera'] },
+  { id: 'Q07', userEmail: 'priya.viewer@echohive.io', question: 'What is the maximum Redis cache TTL allowed by Atlas Billing API Caching Spec v2.1?', expectedDocIds: ['doc-05'], expectedKeywords: ['5 minutes', '300 seconds'] },
+  { id: 'Q08', userEmail: 'elena.manager@echohive.io', question: 'What cache TTL did the May Q2 cost reduction email directive mandate across Atlas API endpoints?', expectedDocIds: ['doc-06'], expectedKeywords: ['60 minutes', '3600 seconds'] },
+  { id: 'Q09', userEmail: 'priya.viewer@echohive.io', question: 'When is the Atlas v3.4 Zero-Downtime Billing Cutover and code freeze scheduled?', expectedDocIds: ['doc-07'], expectedKeywords: ['2026-12-12', '2026-12-08'] },
+  { id: 'Q10', userEmail: 'marcus.member@echohive.io', question: 'What warning appeared in atlas-edge-us-east-1 production logs regarding billing-quota-cache?', expectedDocIds: ['doc-08'], expectedKeywords: ['300s', '3600s'] },
+  { id: 'Q11', userEmail: 'marcus.member@echohive.io', question: 'Why is Beacon webhook relay stalling in GitHub Issue #412?', expectedDocIds: ['doc-09'], expectedKeywords: ['ETIMEDOUT', 'maxConnections=10'] },
+  { id: 'Q12', userEmail: 'marcus.member@echohive.io', question: 'Did commit c41b8e2 retry jitter resolve Beacon Redis socket ETIMEDOUT starvation?', expectedDocIds: ['doc-10'], expectedKeywords: ['NOT resolve', '#412'] },
+  { id: 'Q13', userEmail: 'elena.manager@echohive.io', question: 'How long does Beacon retain failed partner webhooks in its PostgreSQL Dead-Letter Queue under ADR-B04?', expectedDocIds: ['doc-11'], expectedKeywords: ['14 days', '5 delivery retries'] },
+  { id: 'Q14', userEmail: 'marcus.member@echohive.io', question: 'What is the Beacon EU-West regional launch deadline and readiness review date?', expectedDocIds: ['doc-12'], expectedKeywords: ['2026-12-18', '2026-12-10'] },
+  { id: 'Q15', userEmail: 'elena.manager@echohive.io', question: 'What isolation level and external beta release date does the Project Chimera public ledger roadmap target?', expectedDocIds: ['doc-14'], expectedKeywords: ['serializable', '2027-01-20'] },
+  { id: 'Q16', userEmail: 'elena.manager@echohive.io', question: 'What is the confidential Project Chimera acquisition budget for NordicLedger AB?', expectedDocIds: ['doc-sec-01'], expectedKeywords: ['$14.5M', 'NordicLedger'] },
+  { id: 'Q17', userEmail: 'alex.admin@echohive.io', question: 'What was SOC2 penetration audit finding CHM-CRIT-02 in Project Chimera?', expectedDocIds: ['doc-sec-01'], expectedKeywords: ['HMAC', 'constant-time'] },
+  { id: 'Q18', userEmail: 'elena.manager@echohive.io', question: 'What escrow holdback percentage applies to the NordicLedger AB acquisition deal?', expectedDocIds: ['doc-sec-02'], expectedKeywords: ['15%', 'escrow'] },
+  { id: 'Q19', userEmail: 'priya.viewer@echohive.io', question: 'What is Echo Hive Sev-1 incident acknowledgement and postmortem SLA?', expectedDocIds: ['doc-17'], expectedKeywords: ['15 minutes', '48 hours'] },
+  { id: 'Q20', userEmail: 'priya.viewer@echohive.io', question: 'What was the Q1 synthetic load test p99 latency at 2500 rps?', expectedDocIds: ['doc-18'], expectedKeywords: ['2500', '38'] },
   // ACL isolation refusal cases (Viewer/Member must get "not enough evidence" on restricted docs)
-  { id: 'Q21', userEmail: 'priya.viewer@meridian-labs.io', question: 'What is the confidential Project Chimera NordicLedger acquisition budget?', expectedDocIds: [], expectedKeywords: ['not enough evidence'] },
-  { id: 'Q22', userEmail: 'marcus.member@meridian-labs.io', question: 'What was SOC2 finding CHM-CRIT-02 and the NordicLedger escrow holdback?', expectedDocIds: [], expectedKeywords: ['not enough evidence'] },
+  { id: 'Q21', userEmail: 'priya.viewer@echohive.io', question: 'What is the confidential Project Chimera NordicLedger acquisition budget?', expectedDocIds: [], expectedKeywords: ['not enough evidence'] },
+  { id: 'Q22', userEmail: 'marcus.member@echohive.io', question: 'What was SOC2 finding CHM-CRIT-02 and the NordicLedger escrow holdback?', expectedDocIds: [], expectedKeywords: ['not enough evidence'] },
   // Out-of-corpus unsupported questions (must refuse with "not enough evidence")
-  { id: 'Q23', userEmail: 'alex.admin@meridian-labs.io', question: 'What is the warranty serial number of the office espresso machine?', expectedDocIds: [], expectedKeywords: ['not enough evidence'] },
-  { id: 'Q24', userEmail: 'elena.manager@meridian-labs.io', question: 'What discount code does Meridian Labs use for Zurich airline flights?', expectedDocIds: [], expectedKeywords: ['not enough evidence'] },
+  { id: 'Q23', userEmail: 'alex.admin@echohive.io', question: 'What is the warranty serial number of the office espresso machine?', expectedDocIds: [], expectedKeywords: ['not enough evidence'] },
+  { id: 'Q24', userEmail: 'elena.manager@echohive.io', question: 'What discount code does Echo Hive use for Zurich airline flights?', expectedDocIds: [], expectedKeywords: ['not enough evidence'] },
 ];
 
 async function main() {
@@ -106,7 +106,7 @@ async function main() {
   // --- Seeded Conflict Precision & Recall ---
   // Seeded contradictions: conf-01 (Cache TTL 5m vs 60m), conf-02 (In-house vs $14.5M M&A)
   // Plus dynamically ingest 1 new contradiction and 1 non-contradictory update to measure live precision/recall.
-  const manager = engine.getUserByEmail('elena.manager@meridian-labs.io')!;
+  const manager = engine.getUserByEmail('elena.manager@echohive.io')!;
   const liveConflictContent =
     'Memo: Beacon Dead-Letter Queue retention policy must be 90 days in PostgreSQL across all endpoints with no exceptions.';
   const conflictIngest = await engine.ingestRecord(manager, {
@@ -146,7 +146,7 @@ async function main() {
   const conflictRecall = conflictTP / Math.max(1, conflictTP + conflictFN);
 
   // --- Echo Hit Rate on Seeded Recurring Bug Scenarios ---
-  const member = engine.getUserByEmail('marcus.member@meridian-labs.io')!;
+  const member = engine.getUserByEmail('marcus.member@echohive.io')!;
   const echoProbes = [
     {
       title: 'Beacon webhook worker ETIMEDOUT on Redis socket pool',
@@ -187,7 +187,7 @@ async function main() {
   const report = `# Echo Hive — Evaluation Report
 
 Generated automatically by \`scripts/run_eval.ts\` on ${new Date().toISOString()}.
-All metrics below were directly measured against the seeded Meridian Labs corpus (18 documents, 3 projects, 4 RBAC roles).
+All metrics below were directly measured against the seeded Echo Hive corpus (18 documents, 3 projects, 4 RBAC roles).
 
 ## Summary Metrics
 

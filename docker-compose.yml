@@ -31,7 +31,7 @@ services:
       - "8000"
     environment:
       ENABLE_BACKEND_ACCESS_CONTROL: "true"
-      DEFAULT_USER_EMAIL: ${COGNEE_ADMIN_EMAIL:-admin@meridian-labs.io}
+      DEFAULT_USER_EMAIL: ${COGNEE_ADMIN_EMAIL:-admin@echohive.io}
       DEFAULT_USER_PASSWORD: ${COGNEE_ADMIN_PASSWORD:?Set COGNEE_ADMIN_PASSWORD in .env}
       LLM_PROVIDER: ${COGNEE_LLM_PROVIDER:-custom}
       LLM_ENDPOINT: ${LLM_BASE_URL:-https://api.prod.adaptionlabs.ai/api/v1}

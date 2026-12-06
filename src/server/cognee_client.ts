@@ -42,7 +42,7 @@ const STOPWORDS = new Set([
   'not', 'but', 'any', 'some', 'more', 'than', 'then', 'also', 'been', 'being',
   'should', 'would', 'could', 'there', 'here', 'they', 'them', 'details',
   'tell', 'show', 'give', 'explain', 'please', 'currently', 'project', 'document',
-  'meridian', 'labs', 'use', 'using', 'under', 'during', 'who', 'exact',
+  'use', 'using', 'under', 'during', 'who', 'exact',
 ]);
 
 export function tokenize(text: string): string[] {
@@ -367,7 +367,7 @@ export class CogneeClient {
     }
 
     const demoPassword = params.demoPassword || process.env.COGNEE_DEMO_PASSWORD || 'EchoHiveDemo!2026';
-    const adminEmail = process.env.COGNEE_ADMIN_EMAIL || 'admin@meridian-labs.io';
+    const adminEmail = process.env.COGNEE_ADMIN_EMAIL || 'admin@echohive.io';
     const adminPass = process.env.COGNEE_ADMIN_PASSWORD || demoPassword;
 
     await this.createUser(adminEmail, adminPass);

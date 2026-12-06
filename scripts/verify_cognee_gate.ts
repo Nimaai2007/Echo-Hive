@@ -11,9 +11,9 @@ import { llmClient } from '../src/server/llm_client';
 
 async function main() {
   const engine = new EchoHiveEngine();
-  const manager = engine.getUserByEmail('elena.manager@meridian-labs.io')!;
-  const viewer = engine.getUserByEmail('priya.viewer@meridian-labs.io')!;
-  const member = engine.getUserByEmail('marcus.member@meridian-labs.io')!;
+  const manager = engine.getUserByEmail('elena.manager@echohive.io')!;
+  const viewer = engine.getUserByEmail('priya.viewer@echohive.io')!;
+  const member = engine.getUserByEmail('marcus.member@echohive.io')!;
 
   const results: Array<{ check: string; status: 'PASS' | 'FALLBACK_PASS' | 'FAIL'; detail: string }> = [];
 

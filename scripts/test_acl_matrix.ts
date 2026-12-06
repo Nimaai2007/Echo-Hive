@@ -22,7 +22,7 @@ const PROBES: DatasetProbe[] = [
     datasetId: 'ds-org-public',
     projectId: 'org-public',
     sampleDocId: 'doc-17',
-    chatQuery: 'What is the Meridian Labs Sev-1 incident response acknowledgement SLA?',
+    chatQuery: 'What is the Echo Hive Sev-1 incident response acknowledgement SLA?',
     expectedAllowRoles: { admin: true, manager: true, member: true, viewer: true },
   },
   {
@@ -139,8 +139,8 @@ async function main() {
   }
 
   // 5. Locked conflict node test: if Member is granted Chimera project membership, restricted doc remains invisible and conf-02 shows ONLY as locked_conflict
-  const admin = engine.getUserByEmail('alex.admin@meridian-labs.io')!;
-  const member = engine.getUserByEmail('marcus.member@meridian-labs.io')!;
+  const admin = engine.getUserByEmail('alex.admin@echohive.io')!;
+  const member = engine.getUserByEmail('marcus.member@echohive.io')!;
   engine.updateUserAccess(admin, member.id, {
     projectIds: ['project-atlas', 'project-beacon', 'project-chimera'],
   });

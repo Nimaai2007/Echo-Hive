@@ -35,15 +35,15 @@ npx tsx scripts/test_acl_matrix.ts
 npx tsx scripts/run_eval.ts
 ```
 
-## Demo Walkthrough (Meridian Labs Seeded Corpus)
+## Demo Walkthrough (Echo Hive Seeded Corpus)
 All seeded demo accounts use password `EchoHive2026!` (or one-click sign-in on the Login screen). The UI consists of five focused pages: **Login**, **Chat**, **Sources & Upload**, **Project History**, and **Admin**.
 
 | User | Email | Role | Assigned Projects |
 | --- | --- | --- | --- |
-| Alex Rivera | `alex.admin@meridian-labs.io` | Admin | Atlas, Beacon, Chimera (+ restricted) |
-| Elena Rostova | `elena.manager@meridian-labs.io` | Manager | Atlas, Beacon, Chimera (+ restricted) |
-| Marcus Chen | `marcus.member@meridian-labs.io` | Member | Atlas, Beacon (no restricted Chimera) |
-| Priya Nair | `priya.viewer@meridian-labs.io` | Viewer | Atlas + Org Public only |
+| Alex Rivera | `alex.admin@echohive.io` | Admin | Atlas, Beacon, Chimera (+ restricted) |
+| Elena Rostova | `elena.manager@echohive.io` | Manager | Atlas, Beacon, Chimera (+ restricted) |
+| Marcus Chen | `marcus.member@echohive.io` | Member | Atlas, Beacon (no restricted Chimera) |
+| Priya Nair | `priya.viewer@echohive.io` | Viewer | Atlas + Org Public only |
 
 1. **ACL Isolation (Viewer vs Manager)**: Sign in as **Priya (Viewer)** and ask `"What is the Project Chimera NordicLedger acquisition budget and SOC2 penetration audit?"` in **Chat** -> returns `"Not enough evidence"` with 0 citations, and Project Chimera is invisible on **Project History** (nodes, branches, drawer, head card). Switch to **Elena (Manager)** and ask the exact same question -> returns cited answer referencing `doc-sec-01` (`$14.5M` NordicLedger acquisition + `CHM-CRIT-02`).
 2. **Decision Evolution & Reversal on Project History**: Open **Project History** on **Project Atlas** to see `ADR-007` dimmed and superseded by `ADR-019` on the Initial → HEAD lane. Then go to **Sources & Upload -> Paste Text / Meeting Transcript** and ingest a new reversal document to watch `ADR-019` become dimmed and superseded on the History lane without deleting history.

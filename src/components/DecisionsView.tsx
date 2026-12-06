@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeftRight,
   GitCompareArrows,
@@ -20,6 +20,22 @@ import {
   type DiffSegment,
 } from '../shared/decision_diff';
 import { apiFetch, formatShortDate as formatDate } from '../lib/api';
+import { EASE, ScrollTrigger, gsap, useGSAP } from '@/src/motion/gsap';
+import { getReducedMotion } from '@/src/motion/motionOK';
+import { useBatchReveal } from '@/src/motion/hooks/useBatchReveal';
+import { useSlidingIndicator } from '@/src/motion/hooks/useSlidingIndicator';
+import { useStrike } from '@/src/motion/hooks/useStrike';
+
+function SupersededMetaValue({ text }: { text: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  useStrike(ref, true, 0.25);
+  return (
+    <span className="text-red-800">
+      <span ref={ref}>{text}</span>
+      <span className="sr-only"> (superseded)</span>
+    </span>
+  );
+}
 
 interface DecisionsViewProps {
   user: PublicUser;
@@ -35,7 +51,16 @@ function renderHighlightedSegments(segments: DiffSegment[], side: 'left' | 'righ
       return (
         <React.Fragment key={idx}>
           {prefix}
-          <del className="bg-red-100/90 text-red-900 px-1 py-0.5 rounded-sm decoration-red-400">
+          <del
+            data-diff="del"
+            className="text-red-900 px-1 py-0.5 rounded-sm no-underline bg-no-repeat bg-left"
+            style={{
+              backgroundImage:
+                'linear-gradient(rgba(254, 226, 226, 0.92), rgba(254, 226, 226, 0.92)), linear-gradient(currentColor, currentColor)',
+              backgroundPosition: '0 0, 0 56%',
+              backgroundSize: '100% 100%, 100% 1.5px',
+            }}
+          >
             {seg.text}
           </del>
         </React.Fragment>
@@ -45,7 +70,15 @@ function renderHighlightedSegments(segments: DiffSegment[], side: 'left' | 'righ
       return (
         <React.Fragment key={idx}>
           {prefix}
-          <ins className="bg-emerald-100/90 text-emerald-900 px-1 py-0.5 rounded-sm no-underline font-medium">
+          <ins
+            data-diff="add"
+            className="text-emerald-900 px-1 py-0.5 rounded-sm no-underline font-medium bg-no-repeat bg-left"
+            style={{
+              backgroundImage:
+                'linear-gradient(rgba(209, 250, 229, 0.92), rgba(209, 250, 229, 0.92))',
+              backgroundSize: '100% 100%',
+            }}
+          >
             {seg.text}
           </ins>
         </React.Fragment>
@@ -106,6 +139,8 @@ interface SideBySideDiffCardProps {
   resolvedBy?: string;
   resolvedAt?: string;
   onCompareCustom?: (leftId: string, rightId: string) => void;
+  batchRow?: boolean;
+  diffTriggerKey?: string;
 }
 
 function SideBySideDiffCard({
@@ -119,7 +154,10 @@ function SideBySideDiffCard({
   resolvedBy,
   resolvedAt,
   onCompareCustom,
+  batchRow = true,
+  diffTriggerKey = '',
 }: SideBySideDiffCardProps) {
+  const cardRef = useRef<HTMLElement>(null);
   const meta = getChangeMeta(changeType, conflictStatus);
   const summaryDiff = useMemo(
     () => computeWordDiff(previousDecision?.summary || '', newDecision.summary),
@@ -136,8 +174,74 @@ function SideBySideDiffCard({
   );
   const changedFields = fieldDeltas.filter((f) => f.changed);
 
+  // E4: Sweep diff segment highlights & strike-throughs when card reveals or compared pair changes
+  useGSAP(
+    () => {
+      if (getReducedMotion() || !cardRef.current) return;
+      const card = cardRef.current;
+      const adds = Array.from(card.querySelectorAll<HTMLElement>('[data-diff="add"]'));
+      const dels = Array.from(card.querySelectorAll<HTMLElement>('[data-diff="del"]'));
+      const total = adds.length + dels.length;
+      if (total === 0 && !diffTriggerKey) return;
+
+      const mm = gsap.matchMedia();
+      mm.add('(prefers-reduced-motion: no-preference)', () => {
+        if (diffTriggerKey) {
+          gsap.from(card, {
+            y: 12,
+            opacity: 0,
+            duration: 0.4,
+            ease: EASE.out,
+            clearProps: 'opacity,transform',
+          });
+        }
+
+        const sweep = () => {
+          const allSegs = Array.from(card.querySelectorAll<HTMLElement>('[data-diff]'));
+          const capAmount = Math.min(0.8, allSegs.length * 0.03);
+          allSegs.forEach((seg, idx) => {
+            const delay = allSegs.length > 1 ? (idx / (allSegs.length - 1)) * capAmount : 0;
+            if (seg.dataset.diff === 'add') {
+              gsap.fromTo(
+                seg,
+                { backgroundSize: '0% 100%' },
+                { backgroundSize: '100% 100%', duration: 0.35, delay, ease: EASE.out },
+              );
+            } else {
+              gsap.fromTo(
+                seg,
+                { backgroundSize: '0% 100%, 0% 1.5px' },
+                { backgroundSize: '100% 100%, 100% 1.5px', duration: 0.4, delay, ease: EASE.out },
+              );
+            }
+          });
+        };
+
+        if (diffTriggerKey) {
+          sweep();
+        } else {
+          adds.forEach((el) => gsap.set(el, { backgroundSize: '0% 100%' }));
+          dels.forEach((el) => gsap.set(el, { backgroundSize: '0% 100%, 0% 1.5px' }));
+          const st = ScrollTrigger.create({
+            trigger: card,
+            start: 'top 88%',
+            once: true,
+            onEnter: sweep,
+          });
+          return () => st.kill();
+        }
+      });
+      return () => mm.revert();
+    },
+    { scope: cardRef, dependencies: [previousDecision?.id, newDecision.id, diffTriggerKey] },
+  );
+
   return (
-    <article className="bg-[#FFFDF8] border border-[#E5D3B3] shadow-[0_2px_16px_rgba(186,142,66,0.08)] rounded-xl overflow-hidden">
+    <article
+      ref={cardRef}
+      data-batch-row={batchRow ? 'true' : undefined}
+      className="bg-[#FFFDF8] border border-[#E5D3B3] shadow-[0_2px_16px_rgba(186,142,66,0.08)] rounded-xl overflow-hidden"
+    >
       {/* Header strip */}
       <div className={`px-5 py-3.5 border-b border-[#E5D3B3] flex flex-wrap items-center justify-between gap-3 ${meta.headerBg}`}>
         <div className="min-w-0">
@@ -299,7 +403,7 @@ function SideBySideDiffCard({
               {changedFields.map((delta) => (
                 <span key={delta.field} className="inline-flex items-center gap-1.5">
                   <span className="text-stone-500">{delta.field}:</span>
-                  <span className="text-red-800 line-through">{delta.previousValue}</span>
+                  <SupersededMetaValue text={delta.previousValue} />
                   <span aria-hidden="true" className="text-stone-400">→</span>
                   <span className="text-emerald-900 font-medium">{delta.newValue}</span>
                 </span>
@@ -333,6 +437,23 @@ export function DecisionsView({ user, projects }: DecisionsViewProps) {
   // Custom Compare state
   const [leftId, setLeftId] = useState<string>('');
   const [rightId, setRightId] = useState<string>('');
+
+  const modeTabsRef = useRef<HTMLDivElement>(null);
+  const projectTabsRef = useRef<HTMLDivElement>(null);
+  const filterPillsRef = useRef<HTMLDivElement>(null);
+  const feedListRef = useRef<HTMLDivElement>(null);
+
+  useSlidingIndicator(modeTabsRef, viewMode, { mode: 'horizontal', duration: 0.3 });
+  useSlidingIndicator(projectTabsRef, selectedProjectId, { mode: 'underline', duration: 0.35 });
+  useSlidingIndicator(filterPillsRef, changeFilter, { mode: 'horizontal', duration: 0.3 });
+
+  useBatchReveal(feedListRef, '[data-batch-row]', [
+    selectedProjectId,
+    viewMode,
+    changeFilter,
+    searchQuery,
+    data?.comparisons.length,
+  ]);
 
   // Ensure selectedProjectId stays valid when user switches roles
   useEffect(() => {
@@ -424,7 +545,7 @@ export function DecisionsView({ user, projects }: DecisionsViewProps) {
   return (
     <div className="space-y-6">
       {/* Page Header */}
-      <div className="flex flex-wrap items-end justify-between gap-4">
+      <div data-anim className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl font-bold text-[#162019]">Decisions</h1>
           <p className="text-sm text-stone-600 mt-1">
@@ -434,18 +555,25 @@ export function DecisionsView({ user, projects }: DecisionsViewProps) {
 
         {/* Mode Switcher: Evolution Feed vs Custom Compare */}
         <div
+          ref={modeTabsRef}
           role="tablist"
           aria-label="Decision comparison mode"
-          className="inline-flex items-center gap-1 p-1 bg-[#F5E7CE] border border-[#E5D3B3] rounded-lg shrink-0"
+          className="relative inline-flex items-center gap-1 p-1 bg-[#F5E7CE] border border-[#E5D3B3] rounded-lg shrink-0"
         >
+          <span
+            data-nav-indicator
+            aria-hidden="true"
+            className="pointer-events-none absolute top-0 left-0 rounded-md bg-[#FFFDF8] shadow-xs z-0"
+          />
           <button
             type="button"
             role="tab"
+            data-slide-active={viewMode === 'feed' ? 'true' : undefined}
             aria-selected={viewMode === 'feed'}
             onClick={() => setViewMode('feed')}
-            className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+            className={`relative z-10 px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
               viewMode === 'feed'
-                ? 'bg-[#FFFDF8] text-[#09291B] shadow-xs'
+                ? 'text-[#09291B]'
                 : 'text-stone-600 hover:text-[#162019]'
             }`}
           >
@@ -454,11 +582,12 @@ export function DecisionsView({ user, projects }: DecisionsViewProps) {
           <button
             type="button"
             role="tab"
+            data-slide-active={viewMode === 'compare' ? 'true' : undefined}
             aria-selected={viewMode === 'compare'}
             onClick={() => setViewMode('compare')}
-            className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+            className={`relative z-10 px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
               viewMode === 'compare'
-                ? 'bg-[#FFFDF8] text-[#09291B] shadow-xs'
+                ? 'text-[#09291B]'
                 : 'text-stone-600 hover:text-[#162019]'
             }`}
           >
@@ -469,10 +598,17 @@ export function DecisionsView({ user, projects }: DecisionsViewProps) {
 
       {/* Separate Tabs per Accessible Project */}
       <div
+        ref={projectTabsRef}
+        data-anim
         role="tablist"
         aria-label="Accessible project tabs"
-        className="border-b border-[#DCC6A1] flex items-center gap-6 overflow-x-auto"
+        className="relative border-b border-[#DCC6A1] flex items-center gap-6 overflow-x-auto"
       >
+        <span
+          data-nav-indicator
+          aria-hidden="true"
+          className="pointer-events-none absolute bottom-0 left-0 h-0.5 bg-[#0C3320] rounded-full"
+        />
         {projects.map((proj) => {
           const active = proj.id === selectedProjectId;
           return (
@@ -480,16 +616,17 @@ export function DecisionsView({ user, projects }: DecisionsViewProps) {
               key={proj.id}
               type="button"
               role="tab"
+              data-slide-active={active ? 'true' : undefined}
               aria-selected={active}
               onClick={() => {
                 setSelectedProjectId(proj.id);
                 setChangeFilter('all');
                 setSearchQuery('');
               }}
-              className={`pb-3 text-sm font-medium border-b-2 transition-colors whitespace-nowrap shrink-0 ${
+              className={`pb-3 text-sm font-medium transition-colors whitespace-nowrap shrink-0 ${
                 active
-                  ? 'border-[#0C3320] text-[#09291B]'
-                  : 'border-transparent text-stone-600 hover:text-[#162019] hover:border-[#C9AF82]'
+                  ? 'text-[#09291B]'
+                  : 'text-stone-600 hover:text-[#162019]'
               }`}
             >
               {proj.name}
@@ -513,7 +650,10 @@ export function DecisionsView({ user, projects }: DecisionsViewProps) {
       {data && (
         <>
           {/* Compact Summary Metric Strip */}
-          <div className="bg-[#FFFDF8] border border-[#E5D3B3] shadow-[0_2px_16px_rgba(186,142,66,0.08)] rounded-xl px-5 py-4 grid grid-cols-2 sm:grid-cols-5 gap-4 divide-y sm:divide-y-0 sm:divide-x divide-[#EFE1C9]">
+          <div
+            data-anim
+            className="bg-[#FFFDF8] border border-[#E5D3B3] shadow-[0_2px_16px_rgba(186,142,66,0.08)] rounded-xl px-5 py-4 grid grid-cols-2 sm:grid-cols-5 gap-4 divide-y sm:divide-y-0 sm:divide-x divide-[#EFE1C9]"
+          >
             <div className="pt-1 sm:pt-0">
               <p className="text-xs text-stone-500">Total Decisions</p>
               <p className="font-mono text-xl font-semibold text-[#162019] tabular-nums mt-0.5">
@@ -550,7 +690,15 @@ export function DecisionsView({ user, projects }: DecisionsViewProps) {
             <div className="space-y-4">
               {/* Filter Bar + Search */}
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-[#F5E7CE] border border-[#E5D3B3] rounded-lg">
+                <div
+                  ref={filterPillsRef}
+                  className="relative inline-flex flex-wrap items-center gap-1 p-1 bg-[#F5E7CE] border border-[#E5D3B3] rounded-lg"
+                >
+                  <span
+                    data-nav-indicator
+                    aria-hidden="true"
+                    className="pointer-events-none absolute top-0 left-0 rounded-md bg-[#FFFDF8] shadow-xs z-0"
+                  />
                   {(
                     [
                       { id: 'all', label: `All (${data.comparisons.length})` },
@@ -563,10 +711,11 @@ export function DecisionsView({ user, projects }: DecisionsViewProps) {
                     <button
                       key={opt.id}
                       type="button"
+                      data-slide-active={changeFilter === opt.id ? 'true' : undefined}
                       onClick={() => setChangeFilter(opt.id)}
-                      className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap tabular-nums ${
+                      className={`relative z-10 px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap tabular-nums ${
                         changeFilter === opt.id
-                          ? 'bg-[#FFFDF8] text-[#09291B] shadow-xs'
+                          ? 'text-[#09291B]'
                           : 'text-stone-600 hover:text-[#162019]'
                       }`}
                     >
@@ -611,12 +760,13 @@ export function DecisionsView({ user, projects }: DecisionsViewProps) {
                   )}
                 </div>
               ) : (
-                <div className="space-y-5">
+                <div ref={feedListRef} className="space-y-5">
                   {filteredComparisons.map((item: DecisionComparisonItem) => {
                     if (item.locked || !item.newDecision) {
                       return (
                         <article
                           key={item.id}
+                          data-batch-row
                           className="bg-[#FFFDF8] border border-[#E5D3B3] shadow-[0_2px_16px_rgba(186,142,66,0.08)] rounded-xl p-5 flex items-start gap-3"
                         >
                           <Lock className="w-4 h-4 text-stone-500 mt-0.5 shrink-0" />
@@ -729,6 +879,8 @@ export function DecisionsView({ user, projects }: DecisionsViewProps) {
 
               {leftDecision && rightDecision && leftDecision.id !== rightDecision.id && (
                 <SideBySideDiffCard
+                  batchRow={false}
+                  diffTriggerKey={`${leftDecision.id}::${rightDecision.id}`}
                   title={
                     leftDecision.topic === rightDecision.topic
                       ? leftDecision.topic

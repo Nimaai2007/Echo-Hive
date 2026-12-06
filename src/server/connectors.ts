@@ -240,8 +240,8 @@ export async function fetchConnectorRecords(connectorId: ConnectorId): Promise<{
         records: [
           makeFixture(
             'PR #418: Draft Beacon Redis pool increase and backpressure semaphore',
-            'github://meridian-labs/beacon-relay/pull/418',
-            'Marcus Chen <marcus.member@meridian-labs.io>',
+            'github://echo-hive/beacon-relay/pull/418',
+            'Marcus Chen <marcus.member@echohive.io>',
             'project-beacon',
             'member',
             'PR #418 (Project Beacon): Applies Project Atlas PM-2026-014 Redis pool sizing (maxConnections=64, idleTimeoutMs=15000, 48-permit semaphore) to beacon-relay workers to resolve GitHub Issue #412 ETIMEDOUT stalls.',
@@ -268,8 +268,8 @@ export async function fetchConnectorRecords(connectorId: ConnectorId): Promise<{
         records: [
           makeFixture(
             'Atlas v3.4 Rollback Runbook & Canary Checklist',
-            'gdrive://meridian-labs/atlas/runbooks/atlas-v34-rollback.docx',
-            'Elena Rostova <elena.manager@meridian-labs.io>',
+            'gdrive://echo-hive/atlas/runbooks/atlas-v34-rollback.docx',
+            'Elena Rostova <elena.manager@echohive.io>',
             'project-atlas',
             'public',
             'Runbook: During the Dec 12 Atlas v3.4 billing cutover, route 5% canary traffic for 30 minutes and monitor billing-quota-cache miss ratio. Roll back immediately if billing leakage exceeds 0.5% or p99 exceeds 120ms.',
@@ -284,7 +284,7 @@ export async function fetchConnectorRecords(connectorId: ConnectorId): Promise<{
           makeFixture(
             'Q4 Enterprise Customer SLA Commitments Matrix',
             'onedrive://operations/sla/q4-enterprise-sla-matrix.xlsx',
-            'Elena Rostova <elena.manager@meridian-labs.io>',
+            'Elena Rostova <elena.manager@echohive.io>',
             'org-public',
             'public',
             'Enterprise SLA Tier Gold: 99.95% gateway uptime, billing quota accuracy within 0.5% tolerance, webhook delivery replay window minimum 14 days, Sev-1 incident postmortem delivered within 48 hours.',
@@ -298,8 +298,8 @@ export async function fetchConnectorRecords(connectorId: ConnectorId): Promise<{
         records: [
           makeFixture(
             'Calendar Event: Q4 Security & Billing Cache Sign-Off Sync',
-            'gcal://meridian-labs/atlas/evt-cache-signoff',
-            'Alex Rivera <alex.admin@meridian-labs.io>',
+            'gcal://echo-hive/atlas/evt-cache-signoff',
+            'Alex Rivera <alex.admin@echohive.io>',
             'project-atlas',
             'public',
             'Meeting scheduled for 2026-12-07: Alex Rivera, Elena Rostova, Marcus Chen to resolve the Atlas billing cache TTL contradiction (300s SLA vs 3600s cost memo) ahead of the Dec 8 code freeze.',
@@ -314,10 +314,10 @@ export async function fetchConnectorRecords(connectorId: ConnectorId): Promise<{
           makeFixture(
             'Email Thread: Customer Escalation on Delayed Beacon Campaign Webhooks',
             'mbox://support-escalations/2026-12/beacon-webhook-delay.eml',
-            'Elena Rostova <elena.manager@meridian-labs.io>',
+            'Elena Rostova <elena.manager@echohive.io>',
             'project-beacon',
             'member',
-            'From: elena.manager@meridian-labs.io\nSubject: Re: Beacon webhook delivery delays\n\nCustomer Northstar Retail reported 5-minute notification delays during their flash sale. Please prioritize Issue #412 and check if Project Atlas already documented a Redis pool fix.',
+            'From: elena.manager@echohive.io\nSubject: Re: Beacon webhook delivery delays\n\nCustomer Northstar Retail reported 5-minute notification delays during their flash sale. Please prioritize Issue #412 and check if Project Atlas already documented a Redis pool fix.',
             'message/rfc822',
           ),
         ],

@@ -38,6 +38,22 @@ import {
   type PositionedGraphNode,
 } from '../shared/knowledge_graph';
 import { apiFetch, formatShortDate } from '../lib/api';
+import { EASE, Flip, gsap, useGSAP } from '@/src/motion/gsap';
+import { getReducedMotion } from '@/src/motion/motionOK';
+import { useSlidingIndicator } from '@/src/motion/hooks/useSlidingIndicator';
+
+const TYPE_WAVE_ORDER: KnowledgeGraphNodeType[] = [
+  'project',
+  'decision',
+  'problem',
+  'solution',
+  'deadline',
+  'person',
+  'event',
+  'meeting',
+  'file',
+  'concept',
+];
 
 interface KnowledgeGraphViewProps {
   user: PublicUser;
@@ -262,6 +278,14 @@ export function KnowledgeGraphView({ user, projects }: KnowledgeGraphViewProps) 
 
   const svgRef = useRef<SVGSVGElement | null>(null);
   const canvasWrapRef = useRef<HTMLDivElement | null>(null);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const typeGroupRef = useRef<HTMLDivElement | null>(null);
+  const asideRef = useRef<HTMLElement | null>(null);
+  const kgIntroDoneRef = useRef(false);
+  const prevCoordsRef = useRef<Map<string, { x: number; y: number }>>(new Map());
+  const fullScreenFlipRef = useRef<Flip.FlipState | null>(null);
+
+  useSlidingIndicator(typeGroupRef, typeFilter, { mode: 'horizontal', duration: 0.35 });
 
   useEffect(() => {
     let cancelled = false;
@@ -511,6 +535,10 @@ export function KnowledgeGraphView({ user, projects }: KnowledgeGraphViewProps) 
 
   function handleNodeMouseDown(e: React.MouseEvent<SVGGElement>, node: PositionedGraphNode) {
     e.stopPropagation();
+    const svg = svgRef.current;
+    if (svg) {
+      gsap.killTweensOf(svg.querySelectorAll('.kg-node-inner'));
+    }
     setNodeDragState({
       id: node.id,
       startClientX: e.clientX,
@@ -678,8 +706,182 @@ export function KnowledgeGraphView({ user, projects }: KnowledgeGraphViewProps) 
 
   const hasCustomPositions = Object.keys(customPositions).length > 0;
 
+  // H1 & H2: Wave intro on first render + Manual FLIP on filter/isolate transitions
+  useGSAP(
+    () => {
+      const svg = svgRef.current;
+      if (loading || !svg || positionedNodes.length === 0) {
+        if (loading) kgIntroDoneRef.current = false;
+        return;
+      }
+
+      const nextCoords = new Map(positionedNodes.map((n) => [n.id, { x: n.x, y: n.y }]));
+
+      if (getReducedMotion()) {
+        kgIntroDoneRef.current = true;
+        prevCoordsRef.current = nextCoords;
+        return;
+      }
+
+      // Skip manual FLIP while actively dragging a node
+      if (nodeDragState) {
+        prevCoordsRef.current = nextCoords;
+        return;
+      }
+
+      const mm = gsap.matchMedia();
+      mm.add('(prefers-reduced-motion: no-preference)', () => {
+        const nodeInners = Array.from(svg.querySelectorAll<SVGGElement>('.kg-node-inner'));
+        const edgeInners = Array.from(svg.querySelectorAll<SVGGElement>('.kg-edge-inner'));
+
+        if (!kgIntroDoneRef.current) {
+          kgIntroDoneRef.current = true;
+          prevCoordsRef.current = nextCoords;
+
+          const byType = new Map<string, SVGGElement[]>();
+          for (const el of nodeInners) {
+            const t = el.dataset.nodeType || 'concept';
+            const arr = byType.get(t) || [];
+            arr.push(el);
+            byType.set(t, arr);
+          }
+
+          let delayCursor = 0;
+          TYPE_WAVE_ORDER.forEach((typeName) => {
+            const wave = byType.get(typeName);
+            if (!wave || wave.length === 0) return;
+            gsap.from(wave, {
+              scale: 0,
+              duration: 0.36,
+              stagger: 0.02,
+              delay: delayCursor,
+              ease: EASE.pop,
+              clearProps: 'transform',
+            });
+            delayCursor += Math.min(0.14, wave.length * 0.02 + 0.03);
+          });
+
+          if (edgeInners.length > 150) {
+            gsap.from(svg, { opacity: 0, duration: 0.4, ease: EASE.out, clearProps: 'opacity' });
+          } else if (edgeInners.length > 0) {
+            gsap.from(edgeInners, {
+              opacity: 0,
+              duration: 0.32,
+              delay: 0.18,
+              stagger: Math.min(0.025, 0.6 / Math.max(1, edgeInners.length)),
+              ease: EASE.out,
+              clearProps: 'opacity',
+            });
+          }
+          return;
+        }
+
+        // H2: Manual FLIP when filters / isolate change node positions
+        let anyMoved = false;
+        for (const el of nodeInners) {
+          const id = el.dataset.nodeId;
+          if (!id) continue;
+          const prev = prevCoordsRef.current.get(id);
+          const cur = nextCoords.get(id);
+          if (!cur) continue;
+          if (!prev) {
+            anyMoved = true;
+            gsap.from(el, {
+              scale: 0,
+              opacity: 0,
+              duration: 0.35,
+              ease: EASE.pop,
+              clearProps: 'transform,opacity',
+            });
+          } else {
+            const dx = prev.x - cur.x;
+            const dy = prev.y - cur.y;
+            if (Math.hypot(dx, dy) > 0.5) {
+              anyMoved = true;
+              gsap.fromTo(
+                el,
+                { x: dx, y: dy },
+                {
+                  x: 0,
+                  y: 0,
+                  duration: 0.55,
+                  ease: EASE.inOut,
+                  clearProps: 'transform',
+                },
+              );
+            }
+          }
+        }
+
+        if (anyMoved && edgeInners.length > 0 && edgeInners.length <= 150) {
+          gsap
+            .timeline()
+            .to(edgeInners, { opacity: 0, duration: 0.12, ease: 'none' })
+            .to(edgeInners, { opacity: 1, duration: 0.3, ease: EASE.out, clearProps: 'opacity' });
+        }
+
+        prevCoordsRef.current = nextCoords;
+      });
+
+      return () => mm.revert();
+    },
+    { scope: svgRef, dependencies: [loading, positionedNodes] },
+  );
+
+  // H3: Side inspector slide-in & connection list stagger
+  useGSAP(
+    () => {
+      if (!selectedNodeId || getReducedMotion()) return;
+      const aside = asideRef.current;
+      if (!aside) return;
+      const mm = gsap.matchMedia();
+      mm.add('(prefers-reduced-motion: no-preference)', () => {
+        gsap.from(aside, {
+          x: 16,
+          opacity: 0,
+          duration: 0.32,
+          ease: EASE.out,
+          clearProps: 'opacity,transform',
+        });
+        const items = aside.querySelectorAll<HTMLElement>('[data-kg-conn]');
+        if (items.length > 0) {
+          gsap.from(items, {
+            opacity: 0,
+            x: 8,
+            duration: 0.25,
+            stagger: 0.03,
+            delay: 0.06,
+            ease: EASE.out,
+            clearProps: 'opacity,transform',
+          });
+        }
+      });
+      return () => mm.revert();
+    },
+    { scope: asideRef, dependencies: [selectedNodeId] },
+  );
+
+  // H3: Fullscreen Flip transition
+  useGSAP(
+    () => {
+      const state = fullScreenFlipRef.current;
+      fullScreenFlipRef.current = null;
+      if (!state || getReducedMotion()) return;
+      Flip.from(state, { duration: 0.5, ease: 'power2.inOut', clearProps: 'all' });
+    },
+    { dependencies: [isFullscreen] },
+  );
+
+  function handleToggleFullscreen() {
+    if (!getReducedMotion() && rootRef.current) {
+      fullScreenFlipRef.current = Flip.getState(rootRef.current);
+    }
+    setIsFullscreen((v) => !v);
+  }
+
   return (
     <div
+      ref={rootRef}
       className={
         isFullscreen
           ? 'fixed inset-0 z-50 bg-[#FCF5E7] p-4 sm:p-6 overflow-y-auto flex flex-col gap-4'
@@ -687,7 +889,7 @@ export function KnowledgeGraphView({ user, projects }: KnowledgeGraphViewProps) 
       }
     >
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+      <div data-anim className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl font-bold text-[#162019]">Knowledge Graph</h1>
           <p className="text-sm text-stone-600 mt-1">
@@ -706,12 +908,18 @@ export function KnowledgeGraphView({ user, projects }: KnowledgeGraphViewProps) 
       </div>
 
       {/* Controls Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div data-anim className="flex flex-wrap items-center justify-between gap-3">
         <div
+          ref={typeGroupRef}
           role="group"
           aria-label="Filter graph entities by type"
-          className="inline-flex flex-wrap items-center gap-1 p-1 bg-[#F5E7CE] border border-[#E5D3B3] rounded-lg"
+          className="relative inline-flex flex-wrap items-center gap-1 p-1 bg-[#F5E7CE] border border-[#E5D3B3] rounded-lg"
         >
+          <span
+            data-nav-indicator
+            aria-hidden="true"
+            className="pointer-events-none absolute top-0 left-0 rounded-md bg-[#FFFDF8] shadow-xs z-0"
+          />
           {TYPE_FILTERS.map((opt) => {
             const active = typeFilter === opt.id;
             const count = opt.id === 'all' ? baseFiltered.nodes.length : typeCounts.get(opt.id) ?? 0;
@@ -719,10 +927,11 @@ export function KnowledgeGraphView({ user, projects }: KnowledgeGraphViewProps) 
               <button
                 key={opt.id}
                 type="button"
+                data-slide-active={active ? 'true' : undefined}
                 onClick={() => setTypeFilter(opt.id)}
-                className={`px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 flex items-center gap-1.5 ${
+                className={`relative z-10 px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 flex items-center gap-1.5 ${
                   active
-                    ? 'bg-[#FFFDF8] text-[#09291B] shadow-xs'
+                    ? 'text-[#09291B]'
                     : 'text-stone-600 hover:text-[#162019]'
                 }`}
               >
@@ -865,7 +1074,7 @@ export function KnowledgeGraphView({ user, projects }: KnowledgeGraphViewProps) 
               type="button"
               aria-label={isFullscreen ? 'Exit full screen' : 'Full screen'}
               title={isFullscreen ? 'Exit full screen (Esc)' : 'Expand to full screen'}
-              onClick={() => setIsFullscreen((v) => !v)}
+              onClick={handleToggleFullscreen}
               className="p-1.5 text-[#0C3320] hover:bg-[#F5E7CE] border-l border-[#DCC6A1] transition-colors"
             >
               {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
@@ -1098,19 +1307,21 @@ export function KnowledgeGraphView({ user, projects }: KnowledgeGraphViewProps) 
                             setSelectedEdgeId((cur) => (cur === edge.id ? null : edge.id));
                           }}
                         >
-                          <path
-                            d={`M ${sx} ${sy} Q ${cx} ${cy} ${tx} ${ty}`}
-                            fill="none"
-                            stroke="transparent"
-                            strokeWidth={14}
-                          />
-                          <path
-                            d={`M ${sx} ${sy} Q ${cx} ${cy} ${tx} ${ty}`}
-                            fill="none"
-                            stroke={strokeColor}
-                            strokeWidth={isDirectSelectedEdge ? 2.8 : isActive ? 2.2 : 1.4}
-                            markerEnd={markerId}
-                          />
+                          <g className="kg-edge-inner">
+                            <path
+                              d={`M ${sx} ${sy} Q ${cx} ${cy} ${tx} ${ty}`}
+                              fill="none"
+                              stroke="transparent"
+                              strokeWidth={14}
+                            />
+                            <path
+                              d={`M ${sx} ${sy} Q ${cx} ${cy} ${tx} ${ty}`}
+                              fill="none"
+                              stroke={strokeColor}
+                              strokeWidth={isDirectSelectedEdge ? 2.8 : isActive ? 2.2 : 1.4}
+                              markerEnd={markerId}
+                            />
+                          </g>
                         </g>
                       );
                     })}
@@ -1165,76 +1376,83 @@ export function KnowledgeGraphView({ user, projects }: KnowledgeGraphViewProps) 
                           className="cursor-grab active:cursor-grabbing focus:outline-none"
                           style={{ opacity: nodeOpacity, transition: 'opacity 140ms ease' }}
                         >
-                          {(isSelected || isHovered) && (
+                          <g
+                            className="kg-node-inner"
+                            data-node-id={node.id}
+                            data-node-type={node.type}
+                            style={{ transformBox: 'fill-box', transformOrigin: 'center' }}
+                          >
+                            {(isSelected || isHovered) && (
+                              <circle
+                                r={radius + 6}
+                                fill="none"
+                                stroke={style.fill}
+                                strokeWidth={isSelected ? 2.4 : 1.8}
+                                strokeDasharray={isSelected ? '3 3' : undefined}
+                                opacity={isSelected ? 0.85 : 0.45}
+                              />
+                            )}
                             <circle
-                              r={radius + 6}
-                              fill="none"
-                              stroke={style.fill}
-                              strokeWidth={isSelected ? 2.4 : 1.8}
-                              strokeDasharray={isSelected ? '3 3' : undefined}
-                              opacity={isSelected ? 0.85 : 0.45}
+                              r={radius}
+                              fill={style.fill}
+                              stroke={isSelected ? '#162019' : '#FFFDF8'}
+                              strokeWidth={isSelected ? 2.5 : 2.25}
                             />
-                          )}
-                          <circle
-                            r={radius}
-                            fill={style.fill}
-                            stroke={isSelected ? '#162019' : '#FFFDF8'}
-                            strokeWidth={isSelected ? 2.5 : 2.25}
-                          />
 
-                          {node.type === 'person' ? (
-                            <text
-                              x={0}
-                              y={0.5}
-                              textAnchor="middle"
-                              dominantBaseline="central"
-                              fontSize="10.5"
-                              fontWeight={700}
-                              fontFamily="Bricolage Grotesque, DM Sans, sans-serif"
-                              fill="#FFFDF8"
-                              className="pointer-events-none"
-                            >
-                              {getInitials(node.label)}
-                            </text>
-                          ) : (
-                            <Icon
-                              x={node.type === 'project' ? -9 : -7.5}
-                              y={node.type === 'project' ? -9 : -7.5}
-                              width={node.type === 'project' ? 18 : 15}
-                              height={node.type === 'project' ? 18 : 15}
-                              color="#FFFDF8"
-                            />
-                          )}
+                            {node.type === 'person' ? (
+                              <text
+                                x={0}
+                                y={0.5}
+                                textAnchor="middle"
+                                dominantBaseline="central"
+                                fontSize="10.5"
+                                fontWeight={700}
+                                fontFamily="Bricolage Grotesque, DM Sans, sans-serif"
+                                fill="#FFFDF8"
+                                className="pointer-events-none"
+                              >
+                                {getInitials(node.label)}
+                              </text>
+                            ) : (
+                              <Icon
+                                x={node.type === 'project' ? -9 : -7.5}
+                                y={node.type === 'project' ? -9 : -7.5}
+                                width={node.type === 'project' ? 18 : 15}
+                                height={node.type === 'project' ? 18 : 15}
+                                color="#FFFDF8"
+                              />
+                            )}
 
-                          {labelLines.map((line, idx) => (
+                            {labelLines.map((line, idx) => (
+                              <text
+                                key={idx}
+                                y={radius + 16 + idx * 13}
+                                textAnchor="middle"
+                                fontSize={node.type === 'project' ? '12' : '11'}
+                                fontWeight={isSelected || isHovered || node.type === 'project' ? 600 : 500}
+                                fill="#162019"
+                                stroke="#FCF5E7"
+                                strokeWidth="4.5"
+                                paintOrder="stroke"
+                                className="pointer-events-none"
+                              >
+                                {line}
+                              </text>
+                            ))}
                             <text
-                              key={idx}
-                              y={radius + 16 + idx * 13}
+                              y={radius + 16 + labelLines.length * 13}
                               textAnchor="middle"
-                              fontSize={node.type === 'project' ? '12' : '11'}
-                              fontWeight={isSelected || isHovered || node.type === 'project' ? 600 : 500}
-                              fill="#162019"
+                              fontSize="9.5"
+                              fontFamily="JetBrains Mono, ui-monospace, monospace"
+                              fill="#57534E"
                               stroke="#FCF5E7"
-                              strokeWidth="4.5"
+                              strokeWidth="3.5"
                               paintOrder="stroke"
                               className="pointer-events-none"
                             >
-                              {line}
+                              {style.label}
                             </text>
-                          ))}
-                          <text
-                            y={radius + 16 + labelLines.length * 13}
-                            textAnchor="middle"
-                            fontSize="9.5"
-                            fontFamily="JetBrains Mono, ui-monospace, monospace"
-                            fill="#57534E"
-                            stroke="#FCF5E7"
-                            strokeWidth="3.5"
-                            paintOrder="stroke"
-                            className="pointer-events-none"
-                          >
-                            {style.label}
-                          </text>
+                          </g>
                         </g>
                       );
                     })}
@@ -1346,6 +1564,7 @@ export function KnowledgeGraphView({ user, projects }: KnowledgeGraphViewProps) 
 
         {/* Rich Entity Details Inspector Sidebar */}
         <aside
+          ref={asideRef}
           aria-label="Selected entity details"
           className={`bg-[#FFFDF8] border border-[#E5D3B3] shadow-[0_2px_16px_rgba(186,142,66,0.08)] rounded-xl p-5 flex flex-col gap-5 overflow-y-auto ${
             isFullscreen ? 'max-h-[calc(100vh-190px)]' : 'max-h-[700px]'
@@ -1436,7 +1655,7 @@ export function KnowledgeGraphView({ user, projects }: KnowledgeGraphViewProps) 
                           {outgoingConnections.map(({ edge, other }) => {
                             const otherStyle = NODE_STYLES[other.type] || NODE_STYLES.concept;
                             return (
-                              <li key={edge.id}>
+                              <li key={edge.id} data-kg-conn>
                                 <button
                                   type="button"
                                   onClick={() => setSelectedNodeId(other.id)}
@@ -1474,7 +1693,7 @@ export function KnowledgeGraphView({ user, projects }: KnowledgeGraphViewProps) 
                           {incomingConnections.map(({ edge, other }) => {
                             const otherStyle = NODE_STYLES[other.type] || NODE_STYLES.concept;
                             return (
-                              <li key={edge.id}>
+                              <li key={edge.id} data-kg-conn>
                                 <button
                                   type="button"
                                   onClick={() => setSelectedNodeId(other.id)}
@@ -1519,6 +1738,7 @@ export function KnowledgeGraphView({ user, projects }: KnowledgeGraphViewProps) 
                     {selectedNode.sourceDocs.map((doc) => (
                       <li
                         key={doc.id}
+                        data-kg-conn
                         className="rounded-lg bg-[#FCF5E7]/75 border border-[#EFE1C9] px-2.5 py-2 space-y-0.5"
                       >
                         <p className="text-xs font-medium text-[#162019] leading-snug">

@@ -162,10 +162,11 @@ const STOP_WORDS = new Set([
   'through', 'to', 'under', 'up', 'use', 'used', 'using', 'via', 'was', 'we', 'were',
   'what', 'when', 'where', 'which', 'while', 'who', 'will', 'with', 'without', 'all',
   'any', 'also', 'only', 'new', 'more', 'other', 'some', 'both', 'each', 'most',
+  'across', 'following', 'including', 'instead', 'rather', 'starting', 'within',
 ]);
 
 const GENERIC_PROJECT_TERMS = new Set([
-  'project', 'atlas', 'beacon', 'chimera', 'meridian', 'labs', 'doc', 'docs',
+  'project', 'atlas', 'beacon', 'chimera', 'echohive', 'echo', 'hive', 'doc', 'docs',
   'document', 'documents', 'meeting', 'meetings', 'sync', 'review', 'event',
   'thread', 'email', 'calendar', 'commit', 'issue', 'postmortem', 'adr',
   'decision', 'decisions', 'notes', 'guide', 'log', 'logs', 'file', 'files',
@@ -484,8 +485,8 @@ export function buildProjectDocumentTree(params: {
     source: 'project_root',
     sourceLabel: 'Project Root',
     uri: `project://${project.code.toLowerCase()}`,
-    author: 'Meridian Labs',
-    owner: 'Meridian Labs',
+    author: 'Echo Hive',
+    owner: 'Echo Hive',
     aclLevel: 'public',
     topic: project.code,
     decisionSummary: project.description,
@@ -504,22 +505,24 @@ export function buildProjectDocumentTree(params: {
 
     const findMatchingAncestor = (
       candidate: FlowArcNode | null,
+      strongOnly = false,
     ): { parent: FlowArcNode; check: ContinuationCheck } | null => {
       if (!candidate || candidate.id === ROOT_NODE_ID) return null;
       const candBundle = bundles.get(candidate.id);
       if (candBundle) {
         const check = checkContinuation(docBundle, candBundle, explicitDocPairs);
-        if (check.continues) {
+        if (check.continues && (!strongOnly || check.strongLink)) {
           return { parent: candidate, check };
         }
       }
       const parent = candidate.parentId ? nodeMap.get(candidate.parentId) ?? null : null;
-      return findMatchingAncestor(parent);
+      return findMatchingAncestor(parent, strongOnly);
     };
 
-    let match = findMatchingAncestor(previousNode);
+    // 1a. Prefer strong continuation links (extends/supersedes, conflict pair, ADR/issue ID, topic)
+    // along the active ancestor chain before scanning prior interleaved branches.
+    let match = findMatchingAncestor(previousNode, true);
 
-    // Handle chronologically interleaved branches when backtracking from previousNode reaches root
     if (!match) {
       let bestCrossMatch: { parent: FlowArcNode; check: ContinuationCheck } | null = null;
       for (let i = insertedDocNodes.length - 1; i >= 0; i--) {
@@ -534,6 +537,11 @@ export function buildProjectDocumentTree(params: {
         }
       }
       match = bestCrossMatch;
+    }
+
+    // 1b. If no strong link exists anywhere yet, backtrack along weak title/keyword matches.
+    if (!match) {
+      match = findMatchingAncestor(previousNode, false);
     }
 
     const parentNode = match ? match.parent : rootNode;

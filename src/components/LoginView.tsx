@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
   Calendar,
@@ -17,7 +17,19 @@ import {
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import type { PublicUser, Role } from '../shared/types';
 import { apiFetch } from '../lib/api';
+import { EASE, SplitText, gsap, useGSAP } from '@/src/motion/gsap';
+import {
+  getReducedMotion,
+  hasWebGL,
+  isDesktopViewport,
+  supportsFinePointer,
+  useMotionEnabled,
+} from '@/src/motion/motionOK';
+import DecryptedText from './reactbits/DecryptedText';
+import Magnet from './reactbits/Magnet';
 import LogoLoop, { type LogoNodeItem } from './LogoLoop';
+
+const LazyAurora = React.lazy(() => import('./reactbits/Aurora'));
 
 interface DemoAccount {
   id: string;
@@ -73,17 +85,155 @@ function getInitials(name: string): string {
 export function LoginView({ onAuthenticated }: LoginViewProps) {
   const [accounts, setAccounts] = useState<DemoAccount[]>([]);
   const [authMode, setAuthMode] = useState<'roles' | 'credentials'>('roles');
-  const [email, setEmail] = useState('elena.manager@meridian-labs.io');
+  const [email, setEmail] = useState('elena.manager@echohive.io');
   const [password, setPassword] = useState('EchoHive2026!');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  const motionEnabled = useMotionEnabled();
+  const [canRenderAurora, setCanRenderAurora] = useState(false);
+  const [auroraPaused, setAuroraPaused] = useState(false);
+
+  const leftPanelRef = useRef<HTMLElement>(null);
+  const heroSplitPrefixRef = useRef<HTMLSpanElement>(null);
+  const heroSplitWordRef = useRef<HTMLSpanElement>(null);
+  const underlinePathRef = useRef<SVGPathElement>(null);
+  const heroSubRef = useRef<HTMLParagraphElement>(null);
+  const credentialsFormRef = useRef<HTMLFormElement>(null);
+  const finePointer = supportsFinePointer();
 
   useEffect(() => {
     apiFetch<{ accounts: DemoAccount[] }>('/api/auth/demo-accounts')
       .then((res) => setAccounts(res.accounts))
       .catch(() => {});
   }, []);
+
+  // B1: Gate WebGL Aurora background to desktop >=1024px, WebGL2 support, motion enabled, and visible viewport/tab
+  useEffect(() => {
+    const updateCapable = () => {
+      setCanRenderAurora(motionEnabled && isDesktopViewport() && hasWebGL());
+    };
+    updateCapable();
+    window.addEventListener('resize', updateCapable);
+    return () => window.removeEventListener('resize', updateCapable);
+  }, [motionEnabled]);
+
+  useEffect(() => {
+    if (!canRenderAurora) return;
+    const panel = leftPanelRef.current;
+    let inView = true;
+
+    const syncPause = () => {
+      setAuroraPaused(!inView || document.hidden || getReducedMotion());
+    };
+
+    const observer =
+      panel && typeof IntersectionObserver !== 'undefined'
+        ? new IntersectionObserver((entries) => {
+            inView = entries.some((entry) => entry.isIntersecting);
+            syncPause();
+          })
+        : null;
+    if (panel && observer) observer.observe(panel);
+    document.addEventListener('visibilitychange', syncPause);
+    syncPause();
+
+    return () => {
+      observer?.disconnect();
+      document.removeEventListener('visibilitychange', syncPause);
+    };
+  }, [canRenderAurora]);
+
+  // B3: SplitText hero headline rise + hand-drawn amber DrawSVG underline + subtitle fade
+  useGSAP(
+    () => {
+      const prefixEl = heroSplitPrefixRef.current;
+      const wordEl = heroSplitWordRef.current;
+      const pathEl = underlinePathRef.current;
+      const subEl = heroSubRef.current;
+      if (!prefixEl || !wordEl || !pathEl) return;
+
+      if (getReducedMotion()) {
+        gsap.set(pathEl, { drawSVG: '100%', opacity: 1 });
+        return;
+      }
+
+      const mm = gsap.matchMedia();
+      mm.add('(prefers-reduced-motion: no-preference)', () => {
+        const splitPrefix = new SplitText(prefixEl, { type: 'words,lines', mask: 'lines' });
+        const splitLineage = new SplitText(wordEl, { type: 'words,lines', mask: 'lines' });
+        const allWords = [...splitPrefix.words, ...splitLineage.words];
+
+        gsap.set(pathEl, { drawSVG: '0%', opacity: 1 });
+
+        const tl = gsap.timeline({
+          onComplete: () => {
+            splitPrefix.revert();
+            splitLineage.revert();
+          },
+        });
+
+        tl.from(allWords, {
+          yPercent: 110,
+          duration: 0.7,
+          stagger: 0.05,
+          ease: EASE.out,
+          clearProps: 'transform',
+        });
+
+        tl.to(
+          pathEl,
+          {
+            drawSVG: '100%',
+            duration: 0.6,
+            ease: EASE.out,
+          },
+          '-=0.08',
+        );
+
+        if (subEl) {
+          gsap.from(subEl, {
+            opacity: 0,
+            y: 12,
+            duration: 0.5,
+            delay: 0.3,
+            ease: EASE.out,
+            clearProps: 'opacity,transform',
+          });
+        }
+
+        return () => {
+          splitPrefix.revert();
+          splitLineage.revert();
+        };
+      });
+
+      return () => mm.revert();
+    },
+    { scope: leftPanelRef, dependencies: [motionEnabled] },
+  );
+
+  // B4: Shake credentials form when sign-in error appears
+  useGSAP(
+    () => {
+      if (!error || getReducedMotion()) return;
+      const formEl = credentialsFormRef.current;
+      if (formEl) {
+        gsap.fromTo(
+          formEl,
+          { x: 0 },
+          {
+            keyframes: [{ x: -8 }, { x: 8 }, { x: -6 }, { x: 6 }, { x: -3 }, { x: 3 }, { x: 0 }],
+            duration: 0.4,
+            ease: 'power2.out',
+            clearProps: 'transform',
+          },
+        );
+      }
+    },
+    { dependencies: [error] },
+  );
 
   async function submitLogin(loginEmail: string, loginPassword: string) {
     setError(null);
@@ -120,14 +270,31 @@ export function LoginView({ onAuthenticated }: LoginViewProps) {
           className="w-full max-w-6xl rounded-3xl overflow-hidden border border-[#DCC6A1] shadow-[0_24px_60px_rgba(12,51,32,0.16)] bg-[#FFFDF8] grid grid-cols-1 lg:grid-cols-12"
         >
           {/* Left Botanical Showcase Panel */}
-          <section className="lg:col-span-7 relative bg-[#0C3320] text-[#FFF9EE] p-8 sm:p-10 flex flex-col justify-between gap-7 overflow-hidden">
+          <section
+            ref={leftPanelRef}
+            className="lg:col-span-7 relative bg-[#0C3320] text-[#FFF9EE] p-8 sm:p-10 flex flex-col justify-between gap-7 overflow-hidden"
+          >
+            {canRenderAurora && (
+              <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-0">
+                <Suspense fallback={null}>
+                  <LazyAurora
+                    colorStops={['#216E46', '#2B8A57', '#C47D41']}
+                    amplitude={0.42}
+                    opacity={0.35}
+                    dpr={1.5}
+                    mouseInteraction={false}
+                    paused={auroraPaused}
+                  />
+                </Suspense>
+              </div>
+            )}
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute -top-24 -left-24 w-96 h-96 rounded-full bg-[#216E46]/45 blur-3xl"
+              className="pointer-events-none absolute -top-24 -left-24 w-96 h-96 rounded-full bg-[#216E46]/45 blur-3xl z-[1]"
             />
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute -bottom-24 -right-24 w-80 h-80 rounded-full bg-[#C47D41]/25 blur-3xl"
+              className="pointer-events-none absolute -bottom-24 -right-24 w-80 h-80 rounded-full bg-[#C47D41]/25 blur-3xl z-[1]"
             />
 
             {/* Top Header + Hero Copy */}
@@ -142,18 +309,46 @@ export function LoginView({ onAuthenticated }: LoginViewProps) {
                   </span>
                 </div>
                 <span className="px-3 py-1 rounded-full bg-[#13422B]/90 border border-[#246041] text-[11px] font-medium text-[#CBE2D3] whitespace-nowrap">
-                  Meridian Labs
+                  Enterprise ACL
                 </span>
               </div>
 
               <div className="space-y-3.5 pt-1">
                 <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-[#8CC1A1]">
-                  INSTITUTIONAL MEMORY &bull; DECISION LINEAGE
+                  {motionEnabled ? (
+                    <DecryptedText
+                      text="INSTITUTIONAL MEMORY • DECISION LINEAGE"
+                      characters="ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789•"
+                      speed={40}
+                      maxIterations={8}
+                      sequential
+                      animateOn="view"
+                    />
+                  ) : (
+                    <>INSTITUTIONAL MEMORY &bull; DECISION LINEAGE</>
+                  )}
                 </p>
                 <h1 className="font-display text-3xl sm:text-[39px] font-bold tracking-tight text-[#FFF9EE] [text-wrap:balance] leading-[1.12]">
-                  Every decision has a lineage.
+                  <span ref={heroSplitPrefixRef}>Every decision has a </span>
+                  <span className="relative inline-block whitespace-nowrap">
+                    <span ref={heroSplitWordRef}>lineage.</span>
+                    <svg
+                      aria-hidden="true"
+                      viewBox="0 0 132 14"
+                      fill="none"
+                      className="pointer-events-none absolute -bottom-1.5 left-0 w-full h-3 overflow-visible"
+                    >
+                      <path
+                        ref={underlinePathRef}
+                        d="M 2 9 Q 42 3 82 7 T 130 4"
+                        stroke="#E5C185"
+                        strokeWidth="2.6"
+                        strokeLinecap="round"
+                      />
+                    </svg>
+                  </span>
                 </h1>
-                <p className="text-sm text-[#D6E7DC] leading-relaxed max-w-xl">
+                <p ref={heroSubRef} className="text-sm text-[#D6E7DC] leading-relaxed max-w-xl">
                   Connect engineering docs, meeting transcripts, and threads into an ACL-enforced
                   knowledge tree that remembers why decisions were made—and surfaces forgotten
                   Echoes.
@@ -352,6 +547,7 @@ export function LoginView({ onAuthenticated }: LoginViewProps) {
                   </motion.div>
                 ) : (
                   <motion.form
+                    ref={credentialsFormRef}
                     key="credentials-panel"
                     initial={{ opacity: 0, y: 6 }}
                     animate={{ opacity: 1, y: 0 }}
@@ -376,7 +572,7 @@ export function LoginView({ onAuthenticated }: LoginViewProps) {
                           value={email}
                           onChange={(e) => setEmail(e.target.value)}
                           className="w-full pl-10 pr-3.5 py-2.5 text-sm bg-[#FCF5E7] border border-[#DCC6A1] rounded-xl text-[#162019] placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-[#0C3320] focus:border-[#0C3320] transition-shadow"
-                          placeholder="name@meridian-labs.io"
+                          placeholder="name@echohive.io"
                         />
                       </div>
                     </div>
@@ -410,16 +606,25 @@ export function LoginView({ onAuthenticated }: LoginViewProps) {
                       </div>
                     </div>
 
-                    <motion.button
-                      type="submit"
-                      disabled={loading}
-                      whileHover={{ scale: 1.008 }}
-                      whileTap={{ scale: 0.99 }}
-                      className="group w-full py-2.5 px-4 text-sm font-semibold text-[#FFF9EE] bg-[#0C3320] hover:bg-[#082416] disabled:opacity-50 rounded-xl transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap shadow-xs"
+                    <Magnet
+                      padding={64}
+                      magnetStrength={10}
+                      maxOffset={5}
+                      disabled={!motionEnabled || !finePointer || loading}
+                      wrapperClassName="w-full"
+                      style={{ display: 'block', width: '100%' }}
                     >
-                      <span>{loading ? 'Authenticating...' : 'Sign In to Echo Hive'}</span>
-                      <ArrowRight className="w-4 h-4 transition-transform duration-200 group-hover:translate-x-0.5" />
-                    </motion.button>
+                      <motion.button
+                        type="submit"
+                        disabled={loading}
+                        whileHover={{ scale: 1.008 }}
+                        whileTap={{ scale: 0.99 }}
+                        className="group w-full py-2.5 px-4 text-sm font-semibold text-[#FFF9EE] bg-[#0C3320] hover:bg-[#082416] disabled:opacity-50 rounded-xl transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap shadow-xs"
+                      >
+                        <span>{loading ? 'Authenticating...' : 'Sign In to Echo Hive'}</span>
+                        <ArrowRight className="w-4 h-4 transition-transform duration-200 group-hover:translate-x-0.5" />
+                      </motion.button>
+                    </Magnet>
                   </motion.form>
                 )}
               </AnimatePresence>

@@ -1,7 +1,35 @@
-import React, { useState } from 'react';
-import { ChevronDown, ChevronUp, GitCommitHorizontal } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { ChevronDown, GitCommitHorizontal } from 'lucide-react';
 import type { ProjectHistoryHead } from '../shared/types';
 import { formatShortDate } from '../lib/api';
+import { EASE, gsap, useGSAP } from '@/src/motion/gsap';
+import { getReducedMotion, useMotionEnabled } from '@/src/motion/motionOK';
+import { useStrike } from '@/src/motion/hooks/useStrike';
+import CountUp from './reactbits/CountUp';
+
+interface SupersededDecisionTitleProps {
+  title: string;
+  superseded: boolean;
+  onClick: () => void;
+}
+
+function SupersededDecisionTitle({ title, superseded, onClick }: SupersededDecisionTitleProps) {
+  const titleRef = useRef<HTMLSpanElement>(null);
+  useStrike(titleRef, superseded, 0.25);
+
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="text-left hover:text-[#0C3320] hover:underline font-medium line-clamp-2 text-[#162019]"
+    >
+      <span ref={titleRef} className={superseded ? 'text-stone-400' : 'text-[#162019]'}>
+        {title}
+      </span>
+      {superseded && <span className="sr-only"> (superseded)</span>}
+    </button>
+  );
+}
 
 interface ProjectHistoryHeadCardProps {
   head: ProjectHistoryHead;
@@ -10,6 +38,107 @@ interface ProjectHistoryHeadCardProps {
 
 export function ProjectHistoryHeadCard({ head, onSelectUnitNode }: ProjectHistoryHeadCardProps) {
   const [showDetails, setShowDetails] = useState(true);
+  const [renderDetails, setRenderDetails] = useState(true);
+
+  const motionEnabled = useMotionEnabled();
+  const warningsPillRef = useRef<HTMLSpanElement>(null);
+  const detailsWrapRef = useRef<HTMLDivElement>(null);
+  const chevronRef = useRef<SVGSVGElement>(null);
+  const isClosingDetailsRef = useRef(false);
+
+  // G2: Single amber pulse when active warnings > 0
+  useGSAP(
+    () => {
+      if (head.warnings.length === 0 || getReducedMotion()) return;
+      const el = warningsPillRef.current;
+      if (!el) return;
+      const mm = gsap.matchMedia();
+      mm.add('(prefers-reduced-motion: no-preference)', () => {
+        gsap.fromTo(
+          el,
+          { backgroundColor: 'rgba(245, 158, 11, 0)', scale: 1 },
+          {
+            backgroundColor: 'rgba(245, 158, 11, 0.18)',
+            scale: 1.05,
+            duration: 0.45,
+            yoyo: true,
+            repeat: 1,
+            ease: EASE.out,
+            clearProps: 'backgroundColor,transform',
+          },
+        );
+      });
+      return () => mm.revert();
+    },
+    { dependencies: [head.projectCode, head.warnings.length] },
+  );
+
+  // G2: Expand details smoothly when opening
+  useGSAP(
+    () => {
+      if (!showDetails || !renderDetails || getReducedMotion()) return;
+      const el = detailsWrapRef.current;
+      if (!el) return;
+      const mm = gsap.matchMedia();
+      mm.add('(prefers-reduced-motion: no-preference)', () => {
+        gsap.fromTo(
+          el,
+          { height: 0, opacity: 0 },
+          {
+            height: 'auto',
+            opacity: 1,
+            duration: 0.45,
+            ease: EASE.out,
+            clearProps: 'height,opacity',
+          },
+        );
+      });
+      return () => mm.revert();
+    },
+    { dependencies: [showDetails, renderDetails] },
+  );
+
+  // Rotate chevron 180deg cleanly
+  useEffect(() => {
+    const el = chevronRef.current;
+    if (!el) return;
+    if (getReducedMotion()) {
+      gsap.set(el, { rotate: showDetails ? 180 : 0 });
+      return;
+    }
+    gsap.to(el, {
+      rotate: showDetails ? 180 : 0,
+      duration: 0.25,
+      ease: EASE.out,
+    });
+  }, [showDetails]);
+
+  function handleToggleDetails() {
+    if (showDetails) {
+      if (getReducedMotion() || !detailsWrapRef.current) {
+        setShowDetails(false);
+        setRenderDetails(false);
+        return;
+      }
+      if (isClosingDetailsRef.current) return;
+      isClosingDetailsRef.current = true;
+      setShowDetails(false);
+      gsap.to(detailsWrapRef.current, {
+        height: 0,
+        opacity: 0,
+        duration: 0.4,
+        ease: EASE.inOut,
+        onComplete: () => {
+          isClosingDetailsRef.current = false;
+          setRenderDetails(false);
+        },
+      });
+    } else {
+      isClosingDetailsRef.current = false;
+      setRenderDetails(true);
+      setShowDetails(true);
+    }
+  }
 
   return (
     <section
@@ -25,9 +154,28 @@ export function ProjectHistoryHeadCard({ head, onSelectUnitNode }: ProjectHistor
               <span aria-hidden="true">·</span>
               <span>{head.projectCode}</span>
               <span aria-hidden="true">·</span>
-              <span className="tabular-nums">{head.recentDecisions.length} decisions</span>
+              <span className="tabular-nums">
+                {motionEnabled ? (
+                  <CountUp to={head.recentDecisions.length} duration={0.8} trigger="load" />
+                ) : (
+                  head.recentDecisions.length
+                )}{' '}
+                decisions
+              </span>
               <span aria-hidden="true">·</span>
-              <span className="tabular-nums">{head.warnings.length} active warnings</span>
+              <span
+                ref={warningsPillRef}
+                className={`tabular-nums rounded px-1 -mx-1 ${
+                  head.warnings.length > 0 ? 'text-amber-800 font-medium' : ''
+                }`}
+              >
+                {motionEnabled ? (
+                  <CountUp to={head.warnings.length} duration={0.8} trigger="load" />
+                ) : (
+                  head.warnings.length
+                )}{' '}
+                active warnings
+              </span>
             </div>
             <h2 id="head-card-title" className="font-display text-xl font-bold text-[#162019] mt-1">
               {head.projectName} — Current Status
@@ -39,26 +187,22 @@ export function ProjectHistoryHeadCard({ head, onSelectUnitNode }: ProjectHistor
 
           <button
             type="button"
-            onClick={() => setShowDetails((v) => !v)}
+            onClick={handleToggleDetails}
             aria-expanded={showDetails}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#0C3320] bg-[#FCF5E7] border border-[#DCC6A1] hover:bg-[#F5E7CE] rounded-lg transition-colors whitespace-nowrap shrink-0"
           >
-            {showDetails ? (
-              <>
-                Hide Status Details <ChevronUp className="w-3.5 h-3.5" />
-              </>
-            ) : (
-              <>
-                Show Status Details <ChevronDown className="w-3.5 h-3.5" />
-              </>
-            )}
+            <span>{showDetails ? 'Hide Status Details' : 'Show Status Details'}</span>
+            <ChevronDown ref={chevronRef} className="w-3.5 h-3.5" />
           </button>
         </div>
       </div>
 
       {/* Compact factual columns: Commits & Recent Decisions */}
-      {showDetails && (
-        <div className="border-t border-[#E5D3B3] bg-[#FCF5E7]/45 grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-[#E5D3B3] text-xs">
+      {renderDetails && (
+        <div
+          ref={detailsWrapRef}
+          className="border-t border-[#E5D3B3] bg-[#FCF5E7]/45 grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-[#E5D3B3] text-xs overflow-hidden"
+        >
           {/* Recent Commits */}
           <div className="p-4 space-y-2">
             <div className="flex items-center gap-1.5 font-semibold text-[#162019]">
@@ -92,15 +236,11 @@ export function ProjectHistoryHeadCard({ head, onSelectUnitNode }: ProjectHistor
               <ul className="space-y-2">
                 {head.recentDecisions.slice(0, 3).map((dec) => (
                   <li key={dec.id} className="space-y-0.5">
-                    <button
-                      type="button"
+                    <SupersededDecisionTitle
+                      title={dec.title}
+                      superseded={Boolean(dec.validTo)}
                       onClick={() => onSelectUnitNode?.(dec.id)}
-                      className={`text-left hover:text-[#0C3320] hover:underline font-medium line-clamp-2 ${
-                        dec.validTo ? 'text-stone-400 line-through' : 'text-[#162019]'
-                      }`}
-                    >
-                      {dec.title}
-                    </button>
+                    />
                     <p className="text-stone-500 font-mono text-[11px] tabular-nums">
                       {dec.validTo ? 'Superseded' : 'Active'} · {formatShortDate(dec.validFrom)}
                     </p>

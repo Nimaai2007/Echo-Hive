@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useCallback, useEffect, useRef } from 'react';
 import {
   ArrowRight,
   Calendar,
@@ -12,6 +12,8 @@ import {
 } from 'lucide-react';
 import type { FlowArcNode } from '../shared/document_graph';
 import { formatDateTime, formatShortDate } from '../lib/api';
+import { EASE, gsap, useGSAP } from '@/src/motion/gsap';
+import { getReducedMotion } from '@/src/motion/motionOK';
 
 interface DocumentDetailsModalProps {
   node: FlowArcNode;
@@ -40,28 +42,105 @@ export function DocumentDetailsModal({
     .map((id) => nodeById.get(id))
     .filter((n): n is FlowArcNode => Boolean(n));
 
+  const backdropRef = useRef<HTMLDivElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const closingRef = useRef(false);
+
+  const requestClose = useCallback(() => {
+    if (closingRef.current) return;
+    if (getReducedMotion() || !backdropRef.current || !dialogRef.current) {
+      onClose();
+      return;
+    }
+    closingRef.current = true;
+    const tl = gsap.timeline({
+      onComplete: () => {
+        closingRef.current = false;
+        onClose();
+      },
+    });
+    tl.to(
+      dialogRef.current,
+      {
+        y: 16,
+        scale: 0.97,
+        opacity: 0,
+        duration: 0.22,
+        ease: EASE.inOut,
+      },
+      0,
+    ).to(
+      backdropRef.current,
+      {
+        opacity: 0,
+        duration: 0.25,
+        ease: EASE.out,
+      },
+      0,
+    );
+  }, [onClose]);
+
+  useGSAP(
+    () => {
+      if (getReducedMotion() || !backdropRef.current || !dialogRef.current) return;
+      const mm = gsap.matchMedia();
+      mm.add('(prefers-reduced-motion: no-preference)', () => {
+        gsap.from(backdropRef.current, {
+          opacity: 0,
+          duration: 0.25,
+          ease: EASE.out,
+          clearProps: 'opacity',
+        });
+        gsap.from(dialogRef.current, {
+          y: 24,
+          scale: 0.97,
+          opacity: 0,
+          duration: 0.4,
+          ease: EASE.out,
+          clearProps: 'opacity,transform',
+        });
+        const chips = dialogRef.current?.querySelectorAll<HTMLElement>('[data-modal-chip]');
+        if (chips && chips.length > 0) {
+          gsap.from(chips, {
+            opacity: 0,
+            y: 6,
+            duration: 0.28,
+            stagger: 0.04,
+            delay: 0.12,
+            ease: EASE.out,
+            clearProps: 'opacity,transform',
+          });
+        }
+      });
+      return () => mm.revert();
+    },
+    { dependencies: [node.id] },
+  );
+
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
       if (e.key === 'Escape') {
         e.stopImmediatePropagation();
         e.stopPropagation();
-        onClose();
+        requestClose();
       }
     }
     window.addEventListener('keydown', handleKeyDown, true);
     return () => window.removeEventListener('keydown', handleKeyDown, true);
-  }, [onClose]);
+  }, [requestClose]);
 
   return (
     <div
+      ref={backdropRef}
       role="dialog"
       aria-modal="true"
       aria-labelledby="doc-details-modal-title"
       data-testid="document-details-modal"
       className="fixed inset-0 z-50 bg-[#082416]/45 backdrop-blur-[2px] flex items-center justify-center p-4 sm:p-6"
-      onClick={onClose}
+      onClick={requestClose}
     >
       <div
+        ref={dialogRef}
         className="w-full max-w-3xl max-h-[88vh] bg-[#FFFDF8] border border-[#DCC6A1] rounded-2xl shadow-[0_24px_60px_rgba(12,51,32,0.22)] flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
@@ -112,7 +191,7 @@ export function DocumentDetailsModal({
 
           <button
             type="button"
-            onClick={onClose}
+            onClick={requestClose}
             aria-label="Close document details modal"
             className="p-1.5 rounded-lg text-stone-500 hover:text-[#162019] hover:bg-[#F5E7CE] transition-colors shrink-0"
           >
@@ -192,6 +271,7 @@ export function DocumentDetailsModal({
                     )}
                     <button
                       type="button"
+                      data-modal-chip
                       onClick={() => onSelectNode(step.id)}
                       className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-left transition-all max-w-[240px] ${
                         isCurrent ? 'font-semibold shadow-xs' : 'hover:brightness-95'
@@ -225,6 +305,7 @@ export function DocumentDetailsModal({
                   <button
                     key={child.id}
                     type="button"
+                    data-modal-chip
                     onClick={() => onSelectNode(child.id)}
                     className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[#E5D3B3] bg-[#FFFDF8] hover:bg-[#FCF5E7] text-[#0C3320] font-medium transition-colors max-w-[240px]"
                   >

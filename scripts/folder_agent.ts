@@ -12,7 +12,7 @@ import { ALLOWED_EXTENSIONS, sha256 } from '../src/server/security';
 
 const WATCH_DIR = path.resolve(process.env.LOCAL_WATCH_DIR || './watched_docs');
 const API_BASE = (process.env.API_BASE_URL || 'http://localhost:3000').replace(/\/+$/, '');
-const AGENT_EMAIL = process.env.AGENT_EMAIL || 'marcus.member@meridian-labs.io';
+const AGENT_EMAIL = process.env.AGENT_EMAIL || 'marcus.member@echohive.io';
 const AGENT_PASSWORD = process.env.AGENT_PASSWORD || 'EchoHive2026!';
 const POLL_MS = Number(process.env.AGENT_POLL_MS || 15_000);
 

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import AdmZip from 'adm-zip';
 import { EchoHiveEngine } from './engine';
+import { computeKnowledgeGraphLayout } from '../shared/knowledge_graph';
 import { parseUploadedFile } from './connectors';
 import {
   decryptSecret,
@@ -26,7 +27,7 @@ test('Security: password hashing, AES-256-GCM encryption, and JWT round-trip', (
   assert.notEqual(enc, 'cognee-user-secret-token');
   assert.equal(decryptSecret(enc), 'cognee-user-secret-token');
 
-  const jwt = signJwt({ id: 'u1', email: 'test@meridian-labs.io', role: 'manager' });
+  const jwt = signJwt({ id: 'u1', email: 'test@echohive.io', role: 'manager' });
   const verified = verifyJwt(jwt);
   assert.ok(verified);
   assert.equal(verified.sub, 'u1');
@@ -56,10 +57,10 @@ test('Security: secret scanning, PII redaction, and ZIP traversal/nested guards'
 
 test('DoD #1 & #5: Viewer vs Manager ask same question — Viewer gets zero restricted citations & restricted doc invisible on History', async () => {
   const eng = new EchoHiveEngine();
-  const viewer = eng.getUserByEmail('priya.viewer@meridian-labs.io')!;
-  const manager = eng.getUserByEmail('elena.manager@meridian-labs.io')!;
-  const admin = eng.getUserByEmail('alex.admin@meridian-labs.io')!;
-  const member = eng.getUserByEmail('marcus.member@meridian-labs.io')!;
+  const viewer = eng.getUserByEmail('priya.viewer@echohive.io')!;
+  const manager = eng.getUserByEmail('elena.manager@echohive.io')!;
+  const admin = eng.getUserByEmail('alex.admin@echohive.io')!;
+  const member = eng.getUserByEmail('marcus.member@echohive.io')!;
 
   const q = 'What is the Project Chimera NordicLedger acquisition budget and SOC2 penetration audit?';
   const viewerRes = await eng.answerChatQuery({ user: viewer, question: q });
@@ -95,7 +96,7 @@ test('DoD #1 & #5: Viewer vs Manager ask same question — Viewer gets zero rest
 
 test('DoD #2: Uploading a reversal document dims & supersedes old decision on the History lane', async () => {
   const eng = new EchoHiveEngine();
-  const manager = eng.getUserByEmail('elena.manager@meridian-labs.io')!;
+  const manager = eng.getUserByEmail('elena.manager@echohive.io')!;
 
   const content =
     'ADR-024 Reversal: Supersedes ADR-019 Auth Session Architecture. Project Atlas will now issue hardware-bound FIDO2 WebAuthn passkey sessions instead of rotating refresh cookies due to enterprise compliance requirements.';
@@ -132,8 +133,8 @@ test('DoD #2: Uploading a reversal document dims & supersedes old decision on th
 test('DoD #3, #4, #6 & History Filters: Conflict branch fork/merge, Echo branch + topic link, live probe, and unsupported refusal', async () => {
   const { DEFAULT_HISTORY_FILTERS, filterHistoryGraph } = await import('../shared/history_filters');
   const eng = new EchoHiveEngine();
-  const member = eng.getUserByEmail('marcus.member@meridian-labs.io')!;
-  const manager = eng.getUserByEmail('elena.manager@meridian-labs.io')!;
+  const member = eng.getUserByEmail('marcus.member@echohive.io')!;
+  const manager = eng.getUserByEmail('elena.manager@echohive.io')!;
 
   // DoD #3: Seeded contradiction appears as an open red conflict branch on Atlas History, cross-linked to Echo echo-02
   const atlasBefore = eng.getProjectHistoryForUser(manager, 'project-atlas');
@@ -176,7 +177,7 @@ test('DoD #3, #4, #6 & History Filters: Conflict branch fork/merge, Echo branch 
   });
   assert.ok(probed.length >= 1);
   assert.ok(probed.some((e) => e.matchedDocId === 'doc-01'));
-  const viewer = eng.getUserByEmail('priya.viewer@meridian-labs.io')!;
+  const viewer = eng.getUserByEmail('priya.viewer@echohive.io')!;
   const viewerAtlasAfterProbe = eng.getProjectHistoryForUser(viewer, 'project-atlas');
   assert.doesNotMatch(
     JSON.stringify(viewerAtlasAfterProbe),
@@ -289,8 +290,16 @@ test('Folder Ingestion: path confinement, symlink escape blocking, recursive sca
     // Symlink pointing outside tmpRoot must be blocked/skipped
     const outsideSecret = path.join(outsideDir, 'outside.txt');
     fs.writeFileSync(outsideSecret, 'Top secret outside workspace');
-    fs.symlinkSync(outsideSecret, path.join(projectDir, 'escape-link.txt'));
-    fs.symlinkSync(outsideDir, path.join(tmpRoot, 'escape-dir'));
+    const dirSymlinkType = process.platform === 'win32' ? 'junction' : 'dir';
+    try {
+      fs.symlinkSync(outsideSecret, path.join(projectDir, 'escape-link.txt'));
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'EPERM') throw err;
+      // Unprivileged Windows accounts disallow file symlinks without Developer Mode;
+      // directory junctions still test outside-root symlink traversal blocking end-to-end.
+      fs.symlinkSync(outsideDir, path.join(projectDir, 'escape-link-dir'), dirSymlinkType);
+    }
+    fs.symlinkSync(outsideDir, path.join(tmpRoot, 'escape-dir'), dirSymlinkType);
 
     // Reject path traversal & outside absolute paths & symlinked root escape
     assert.throws(
@@ -318,8 +327,8 @@ test('Folder Ingestion: path confinement, symlink escape blocking, recursive sca
 
     // Ingest discovered files into engine and verify deduplication on re-run
     const eng = new EchoHiveEngine();
-    const manager = eng.getUserByEmail('elena.manager@meridian-labs.io')!;
-    const viewer = eng.getUserByEmail('priya.viewer@meridian-labs.io')!;
+    const manager = eng.getUserByEmail('elena.manager@echohive.io')!;
+    const viewer = eng.getUserByEmail('priya.viewer@echohive.io')!;
 
     for (const file of scan.files) {
       const first = await eng.ingestRecord(manager, {
@@ -379,7 +388,7 @@ test('Folder Ingestion: path confinement, symlink escape blocking, recursive sca
 
 test('Multi-Decision Extraction: single meeting document yields multiple distinct decisions and independent evolution actions', async () => {
   const eng = new EchoHiveEngine();
-  const manager = eng.getUserByEmail('elena.manager@meridian-labs.io')!;
+  const manager = eng.getUserByEmail('elena.manager@echohive.io')!;
 
   const transcript = [
     'Atlas Architecture Sync — Dec 5, 2026',
@@ -438,10 +447,10 @@ test('Decisions Tab: word-level diff, field deltas, project decision view model 
 
   // 2. Project decisions view model pairs superseded & conflicting decisions cleanly
   const eng = new EchoHiveEngine();
-  const admin = eng.getUserByEmail('alex.admin@meridian-labs.io')!;
-  const manager = eng.getUserByEmail('elena.manager@meridian-labs.io')!;
-  const member = eng.getUserByEmail('marcus.member@meridian-labs.io')!;
-  const viewer = eng.getUserByEmail('priya.viewer@meridian-labs.io')!;
+  const admin = eng.getUserByEmail('alex.admin@echohive.io')!;
+  const manager = eng.getUserByEmail('elena.manager@echohive.io')!;
+  const member = eng.getUserByEmail('marcus.member@echohive.io')!;
+  const viewer = eng.getUserByEmail('priya.viewer@echohive.io')!;
 
   const atlasDecisions = eng.getProjectDecisionsForUser(manager, 'project-atlas');
   assert.ok(atlasDecisions.counts.superseded >= 1);
@@ -568,9 +577,9 @@ test('Gemini & Embedding Adapter: 384-dim L2-normalized embeddings, 6000-char sl
 
 test('Chat Memory Notes & Database Status: OPEN CONFLICT grounding with strict RBAC non-leakage', async () => {
   const eng = new EchoHiveEngine();
-  const manager = eng.getUserByEmail('elena.manager@meridian-labs.io')!;
-  const member = eng.getUserByEmail('marcus.member@meridian-labs.io')!;
-  const viewer = eng.getUserByEmail('priya.viewer@meridian-labs.io')!;
+  const manager = eng.getUserByEmail('elena.manager@echohive.io')!;
+  const member = eng.getUserByEmail('marcus.member@echohive.io')!;
+  const viewer = eng.getUserByEmail('priya.viewer@echohive.io')!;
 
   // Atlas billing cache TTL conflict (conf-01) is public -> surfaced in memoryNotes & chat answer
   const atlasNotes = eng.buildChatMemoryNotes({
@@ -614,8 +623,8 @@ test('Chat Memory Notes & Database Status: OPEN CONFLICT grounding with strict R
 
 test('Chat Routing: General LLM handles general messages while frozen Org Memory retrieval & RBAC remain unaffected', async () => {
   const eng = new EchoHiveEngine();
-  const viewer = eng.getUserByEmail('priya.viewer@meridian-labs.io')!;
-  const manager = eng.getUserByEmail('elena.manager@meridian-labs.io')!;
+  const viewer = eng.getUserByEmail('priya.viewer@echohive.io')!;
+  const manager = eng.getUserByEmail('elena.manager@echohive.io')!;
 
   // 1. Auto mode routes greetings, assistant help, and general tech/coding questions to general_llm
   const greetRes = await eng.answerChatQuery({ user: viewer, question: 'Hi!' });
@@ -686,7 +695,7 @@ test('Chat Routing: General LLM handles general messages while frozen Org Memory
   assert.equal(
     eng.resolveChatRoute({
       user: manager,
-      question: 'What discount code does Meridian Labs use for Zurich airline flights?',
+      question: 'What discount code does Echo Hive use for Zurich airline flights?',
     }),
     'org_memory',
   );
@@ -816,7 +825,7 @@ test('LlmClient.answerGeneralMessage: live provider path with isolated system pr
     });
     assert.equal(liveOut.provider, 'adaption_live');
     assert.match(liveOut.answer, /REST uses resource-oriented endpoints/i);
-    assert.match(capturedBody, /NO access to Meridian Labs/i);
+    assert.match(capturedBody, /NO access to Echo Hive/i);
     assert.match(capturedBody, /Hello! How can I help\?/);
   } finally {
     globalThis.fetch = originalFetch;
@@ -828,7 +837,7 @@ test('LlmClient.answerGeneralMessage: live provider path with isolated system pr
 });
 
 test('Echo & Knowledge Graph Helpers: deterministic bounded layout, edge pruning, and deduplicated highlight cards', async () => {
-  const { buildEchoHighlightCards, computeKnowledgeGraphLayout, filterKnowledgeGraph } =
+  const { buildEchoHighlightCards, filterKnowledgeGraph } =
     await import('../shared/knowledge_graph');
 
   const sampleNodes = [
@@ -963,8 +972,8 @@ test('Echo & Knowledge Graph Engine Endpoints: strict RBAC isolation and Render-
     process.env.COGNEE_BASE_URL = 'http://127.0.0.1:9';
 
     const eng = new EchoHiveEngine();
-    const manager = eng.getUserByEmail('elena.manager@meridian-labs.io')!;
-    const viewer = eng.getUserByEmail('priya.viewer@meridian-labs.io')!;
+    const manager = eng.getUserByEmail('elena.manager@echohive.io')!;
+    const viewer = eng.getUserByEmail('priya.viewer@echohive.io')!;
 
     // 1. Echo highlights enforce strict RBAC
     const managerEchoes = eng.getEchoHighlightsForUser(manager);
@@ -1017,8 +1026,8 @@ test('Echo & Knowledge Graph Engine Endpoints: strict RBAC isolation and Render-
 test('Project History Document Graph: recursive backtracking tree, date-based yGap, branch palettes & strict RBAC', async () => {
   const { buildProjectDocumentTree, ROOT_NODE_ID } = await import('../shared/document_graph');
   const eng = new EchoHiveEngine();
-  const manager = eng.getUserByEmail('elena.manager@meridian-labs.io')!;
-  const viewer = eng.getUserByEmail('priya.viewer@meridian-labs.io')!;
+  const manager = eng.getUserByEmail('elena.manager@echohive.io')!;
+  const viewer = eng.getUserByEmail('priya.viewer@echohive.io')!;
 
   const managerAtlas = eng.getProjectHistoryForUser(manager, 'project-atlas');
   assert.ok(managerAtlas.documents && managerAtlas.documents.length >= 8);
@@ -1070,9 +1079,9 @@ test('Project History Document Graph: recursive backtracking tree, date-based yG
 
 test('Project Management: createProject and removeProject enforce RBAC and cascade cleanly', async () => {
   const eng = new EchoHiveEngine();
-  const manager = eng.getUserByEmail('elena.manager@meridian-labs.io')!;
-  const member = eng.getUserByEmail('marcus.member@meridian-labs.io')!;
-  const viewer = eng.getUserByEmail('priya.viewer@meridian-labs.io')!;
+  const manager = eng.getUserByEmail('elena.manager@echohive.io')!;
+  const member = eng.getUserByEmail('marcus.member@echohive.io')!;
+  const viewer = eng.getUserByEmail('priya.viewer@echohive.io')!;
 
   // Viewer cannot add or remove projects
   assert.throws(() => eng.createProject(viewer, { name: 'Project Blocked' }), /Access denied/i);
@@ -1122,8 +1131,8 @@ test('Project Management: createProject and removeProject enforce RBAC and casca
 
 test('Knowledge Graph: enriches links, sourceDocs metadata, clustered bounds, and strict RBAC', async () => {
   const eng = new EchoHiveEngine();
-  const manager = eng.getUserByEmail('elena.manager@meridian-labs.io')!;
-  const viewer = eng.getUserByEmail('priya.viewer@meridian-labs.io')!;
+  const manager = eng.getUserByEmail('elena.manager@echohive.io')!;
+  const viewer = eng.getUserByEmail('priya.viewer@echohive.io')!;
 
   const managerGraph = await eng.getKnowledgeGraphForUser(manager, 'all');
   const connectedIds = new Set<string>();

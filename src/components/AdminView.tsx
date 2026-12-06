@@ -1,7 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Shield, Users } from 'lucide-react';
 import type { AuditLogEntry, Project, PublicUser, Role, SttStatus } from '../shared/types';
 import { apiFetch, formatDateTime } from '../lib/api';
+import { EASE, Flip, gsap, useGSAP } from '@/src/motion/gsap';
+import { getReducedMotion, useMotionEnabled } from '@/src/motion/motionOK';
+import CountUp from './reactbits/CountUp';
 
 interface AdminViewProps {
   user: PublicUser;
@@ -46,9 +49,21 @@ export function AdminView({ user }: AdminViewProps) {
   const [savingId, setSavingId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
+  const motionEnabled = useMotionEnabled();
+  const rootRef = useRef<HTMLDivElement>(null);
+  const usersIntroDoneRef = useRef(false);
+  const lastSavedUserIdRef = useRef<string | null>(null);
+  const pendingAuditFlipRef = useRef<Flip.FlipState | null>(null);
+
   async function loadAdmin() {
     try {
       const res = await apiFetch<AdminOverview>('/api/admin/overview');
+      if (!getReducedMotion() && rootRef.current) {
+        const auditRows = rootRef.current.querySelectorAll<HTMLElement>('[data-audit-row]');
+        if (auditRows.length > 0) {
+          pendingAuditFlipRef.current = Flip.getState(auditRows);
+        }
+      }
       setData(res);
       setError(null);
     } catch (err) {
@@ -60,7 +75,78 @@ export function AdminView({ user }: AdminViewProps) {
     loadAdmin();
   }, [user.id]);
 
+  // I1: Stagger user table rows once on load
+  useGSAP(
+    () => {
+      if (!data || usersIntroDoneRef.current || getReducedMotion() || !rootRef.current) return;
+      const rows = rootRef.current.querySelectorAll<HTMLElement>('[data-admin-user-row]');
+      if (rows.length === 0) return;
+      usersIntroDoneRef.current = true;
+      const mm = gsap.matchMedia();
+      mm.add('(prefers-reduced-motion: no-preference)', () => {
+        gsap.from(rows, {
+          opacity: 0,
+          y: 8,
+          duration: 0.3,
+          stagger: 0.03,
+          ease: EASE.out,
+          clearProps: 'opacity,transform',
+        });
+      });
+      return () => mm.revert();
+    },
+    { scope: rootRef, dependencies: [Boolean(data)] },
+  );
+
+  // I1: Flash saved user row when savingId clears + notice appears
+  useGSAP(
+    () => {
+      if (savingId || !notice || !lastSavedUserIdRef.current || getReducedMotion() || !rootRef.current) {
+        return;
+      }
+      const savedRow = rootRef.current.querySelector<HTMLElement>(
+        `[data-admin-user-row="${CSS.escape(lastSavedUserIdRef.current)}"]`,
+      );
+      lastSavedUserIdRef.current = null;
+      if (savedRow) {
+        gsap.fromTo(
+          savedRow,
+          { backgroundColor: '#EAF4EE' },
+          {
+            backgroundColor: 'rgba(234, 244, 238, 0)',
+            duration: 0.8,
+            ease: EASE.out,
+            clearProps: 'backgroundColor',
+          },
+        );
+      }
+    },
+    { scope: rootRef, dependencies: [savingId, notice] },
+  );
+
+  // I1: Slide newly added audit log rows via Flip after refresh
+  useGSAP(
+    () => {
+      const state = pendingAuditFlipRef.current;
+      pendingAuditFlipRef.current = null;
+      if (!state || getReducedMotion()) return;
+      Flip.from(state, {
+        duration: 0.35,
+        ease: EASE.out,
+        clearProps: 'all',
+        onEnter: (els) =>
+          gsap.fromTo(
+            els,
+            { opacity: 0, y: -10 },
+            { opacity: 1, y: 0, duration: 0.3, stagger: 0.03, ease: EASE.out, clearProps: 'opacity,transform' },
+          ),
+      });
+    },
+    { scope: rootRef, dependencies: [data?.auditLogs.length] },
+  );
+
   async function handleRoleChange(targetId: string, newRole: Role) {
+    lastSavedUserIdRef.current = targetId;
     setSavingId(targetId);
     setNotice(null);
     try {
@@ -71,6 +157,7 @@ export function AdminView({ user }: AdminViewProps) {
       setNotice('Updated user role and logged audit entry.');
       await loadAdmin();
     } catch (err) {
+      lastSavedUserIdRef.current = null;
       setError(err instanceof Error ? err.message : 'Update failed.');
     } finally {
       setSavingId(null);
@@ -78,6 +165,7 @@ export function AdminView({ user }: AdminViewProps) {
   }
 
   async function handleToggleProject(target: PublicUser, projectId: string) {
+    lastSavedUserIdRef.current = target.id;
     setSavingId(target.id);
     setNotice(null);
     const has = target.projectIds.includes(projectId);
@@ -92,6 +180,7 @@ export function AdminView({ user }: AdminViewProps) {
       setNotice(`Updated project membership for ${target.name}.`);
       await loadAdmin();
     } catch (err) {
+      lastSavedUserIdRef.current = null;
       setError(err instanceof Error ? err.message : 'Membership update failed.');
     } finally {
       setSavingId(null);
@@ -111,8 +200,8 @@ export function AdminView({ user }: AdminViewProps) {
   }
 
   return (
-    <div className="space-y-8">
-      <div>
+    <div ref={rootRef} className="space-y-8">
+      <div data-anim>
         <h1 className="font-display text-2xl font-bold text-[#162019]">
           Admin & Access Governance
         </h1>
@@ -128,7 +217,7 @@ export function AdminView({ user }: AdminViewProps) {
       )}
 
       {/* Users & Project Membership Matrix */}
-      <section className="bg-[#FFFDF8] border border-[#E5D3B3] shadow-[0_2px_16px_rgba(186,142,66,0.08)] rounded-xl overflow-hidden">
+      <section data-anim className="bg-[#FFFDF8] border border-[#E5D3B3] shadow-[0_2px_16px_rgba(186,142,66,0.08)] rounded-xl overflow-hidden">
         <div className="px-5 py-4 border-b border-[#E5D3B3] bg-[#FCF3E3]/55 flex items-center gap-2">
           <Users className="w-4 h-4 text-[#0C3320]" />
           <h2 className="font-display text-base font-semibold text-[#162019]">
@@ -148,7 +237,7 @@ export function AdminView({ user }: AdminViewProps) {
             </thead>
             <tbody className="divide-y divide-[#EFE1C9]">
               {data.users.map((u) => (
-                <tr key={u.id} className="hover:bg-[#FCF5E7]/65 transition-colors">
+                <tr key={u.id} data-admin-user-row={u.id} className="hover:bg-[#FCF5E7]/65 transition-colors">
                   <td className="py-3 px-4">
                     <p className="font-semibold text-[#162019]">{u.name}</p>
                     <p className="font-mono text-stone-500">{u.email}</p>
@@ -201,7 +290,7 @@ export function AdminView({ user }: AdminViewProps) {
       </section>
 
       {/* Adapter Configuration Summary */}
-      <section className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5">
+      <section data-anim className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5">
         <div className="bg-[#FFFDF8] border border-[#E5D3B3] shadow-[0_2px_16px_rgba(186,142,66,0.08)] rounded-xl p-5 space-y-2 text-xs">
           <h2 className="font-display text-sm font-semibold text-[#162019]">
             Database & Vector Store
@@ -248,7 +337,18 @@ export function AdminView({ user }: AdminViewProps) {
             Mode: {data.llmStatus.mode}
           </p>
           <p className="font-mono text-stone-500 tabular-nums">
-            Calls logged: {data.llmStatus.totalCalls} · Cache hits: {data.llmStatus.cacheHits}
+            Calls logged:{' '}
+            {motionEnabled ? (
+              <CountUp to={data.llmStatus.totalCalls} duration={0.8} trigger="load" />
+            ) : (
+              data.llmStatus.totalCalls
+            )}{' '}
+            · Cache hits:{' '}
+            {motionEnabled ? (
+              <CountUp to={data.llmStatus.cacheHits} duration={0.8} trigger="load" />
+            ) : (
+              data.llmStatus.cacheHits
+            )}
           </p>
         </div>
 
@@ -265,7 +365,7 @@ export function AdminView({ user }: AdminViewProps) {
       </section>
 
       {/* Audit Log */}
-      <section className="bg-[#FFFDF8] border border-[#E5D3B3] shadow-[0_2px_16px_rgba(186,142,66,0.08)] rounded-xl overflow-hidden">
+      <section data-anim className="bg-[#FFFDF8] border border-[#E5D3B3] shadow-[0_2px_16px_rgba(186,142,66,0.08)] rounded-xl overflow-hidden">
         <div className="px-5 py-4 border-b border-[#E5D3B3] bg-[#FCF3E3]/55 flex items-center gap-2">
           <Shield className="w-4 h-4 text-[#0C3320]" />
           <h2 className="font-display text-base font-semibold text-[#162019]">
@@ -287,7 +387,7 @@ export function AdminView({ user }: AdminViewProps) {
             </thead>
             <tbody className="divide-y divide-[#EFE1C9]">
               {data.auditLogs.map((log) => (
-                <tr key={log.id} className="hover:bg-[#FCF5E7]/65 transition-colors">
+                <tr key={log.id} data-audit-row={log.id} className="hover:bg-[#FCF5E7]/65 transition-colors">
                   <td className="py-2.5 px-4 font-mono tabular-nums text-stone-500 whitespace-nowrap">
                     {formatDateTime(log.timestamp)}
                   </td>

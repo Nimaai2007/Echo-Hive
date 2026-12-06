@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
+  Check,
   CheckCircle2,
   FileText,
   Link2,
@@ -14,6 +15,8 @@ import {
 } from 'lucide-react';
 import type { ProjectHistoryNode } from '../shared/types';
 import { formatDateTime, formatShortDate } from '../lib/api';
+import { EASE, gsap, useGSAP } from '@/src/motion/gsap';
+import { getReducedMotion } from '@/src/motion/motionOK';
 
 interface ProjectHistoryDrawerProps {
   node: ProjectHistoryNode;
@@ -43,7 +46,12 @@ export function ProjectHistoryDrawer({
   const [resolutionNote, setResolutionNote] = useState('');
   const [winningUnitId, setWinningUnitId] = useState<string>('');
   const [resolving, setResolving] = useState(false);
+  const [resolveSuccess, setResolveSuccess] = useState(false);
   const [resolveError, setResolveError] = useState<string | null>(null);
+
+  const drawerRef = useRef<HTMLElement>(null);
+  const mergedChipRef = useRef<HTMLSpanElement>(null);
+  const resolvedCheckRef = useRef<SVGSVGElement>(null);
 
   const nodeById = new Map(allNodes.map((n) => [n.id, n]));
 
@@ -65,12 +73,73 @@ export function ProjectHistoryDrawer({
   useEffect(() => {
     setResolutionNote('');
     setResolveError(null);
+    setResolveSuccess(false);
     if (activeConflictNode?.conflictBaseUnitId) {
       setWinningUnitId(activeConflictNode.conflictBaseUnitId);
     } else {
       setWinningUnitId('');
     }
   }, [node.id, activeConflictNode?.conflictId]);
+
+  // G11: Drawer slide-in and section stagger
+  useGSAP(
+    () => {
+      if (getReducedMotion()) return;
+      const aside = drawerRef.current;
+      if (!aside) return;
+      const mm = gsap.matchMedia();
+      mm.add('(prefers-reduced-motion: no-preference)', () => {
+        gsap.from(aside, {
+          x: 24,
+          opacity: 0,
+          duration: 0.35,
+          ease: EASE.out,
+          clearProps: 'opacity,transform',
+        });
+        const sections = aside.querySelectorAll<HTMLElement>('[data-drawer-section]');
+        if (sections.length > 0) {
+          gsap.from(sections, {
+            opacity: 0,
+            y: 10,
+            duration: 0.3,
+            stagger: 0.05,
+            delay: 0.08,
+            ease: EASE.out,
+            clearProps: 'opacity,transform',
+          });
+        }
+      });
+      return () => mm.revert();
+    },
+    { scope: drawerRef, dependencies: [node.id] },
+  );
+
+  // G11: DrawSVG checkmark + Merged chip pop when resolve succeeds
+  useGSAP(
+    () => {
+      if (!resolveSuccess || getReducedMotion()) return;
+      const checkSvg = resolvedCheckRef.current;
+      if (checkSvg) {
+        const paths = checkSvg.querySelectorAll('path, polyline');
+        if (paths.length > 0) {
+          gsap.from(paths, {
+            drawSVG: '0%',
+            duration: 0.35,
+            ease: EASE.out,
+            clearProps: 'strokeDasharray,strokeDashoffset',
+          });
+        }
+      }
+      if (mergedChipRef.current) {
+        gsap.fromTo(
+          mergedChipRef.current,
+          { scale: 0.7, opacity: 0 },
+          { scale: 1, opacity: 1, duration: 0.3, ease: EASE.pop, clearProps: 'opacity,transform' },
+        );
+      }
+    },
+    { dependencies: [resolveSuccess] },
+  );
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
@@ -90,6 +159,7 @@ export function ProjectHistoryDrawer({
     setResolving(true);
     setResolveError(null);
     try {
+      setResolveSuccess(true);
       await onResolveConflict(
         activeConflictNode.conflictId,
         resolutionNote.trim(),
@@ -97,6 +167,7 @@ export function ProjectHistoryDrawer({
       );
       setResolutionNote('');
     } catch (err) {
+      setResolveSuccess(false);
       setResolveError(err instanceof Error ? err.message : 'Failed to resolve conflict.');
     } finally {
       setResolving(false);
@@ -112,6 +183,7 @@ export function ProjectHistoryDrawer({
 
   return (
     <aside
+      ref={drawerRef}
       aria-label="History node details"
       data-testid="history-node-drawer"
       className="bg-[#FFFDF8] border border-[#E5D3B3] shadow-[0_2px_16px_rgba(186,142,66,0.08)] rounded-xl flex flex-col max-h-[calc(100vh-8rem)] sticky top-20 overflow-hidden"
@@ -186,7 +258,7 @@ export function ProjectHistoryDrawer({
         ) : (
           <>
             {/* Summary, Rationale, Alternatives */}
-            <div className="p-5 space-y-3">
+            <div data-drawer-section className="p-5 space-y-3">
               <div>
                 <h4 className="font-semibold text-[#162019] mb-1">
                   {node.kind === 'echo' ? 'Why This Matters' : 'Summary'}
@@ -223,7 +295,7 @@ export function ProjectHistoryDrawer({
 
             {/* Cited Source Span */}
             {node.sourceTitle && (
-              <div className="p-5 space-y-2">
+              <div data-drawer-section className="p-5 space-y-2">
                 <div className="flex items-center gap-1.5 font-semibold text-[#162019]">
                   <FileText className="w-3.5 h-3.5 text-[#0C3320]" />
                   <span>Cited Source Span</span>
@@ -242,7 +314,7 @@ export function ProjectHistoryDrawer({
 
             {/* Supersedes / Superseded-by & Branch Anchor Links */}
             {(supersededByNode || supersedesNode || anchorNode) && (
-              <div className="p-5 space-y-2.5">
+              <div data-drawer-section className="p-5 space-y-2.5">
                 <h4 className="font-semibold text-[#162019]">History Lineage</h4>
                 {supersedesNode && (
                   <div className="flex items-center justify-between gap-2">
@@ -339,7 +411,7 @@ export function ProjectHistoryDrawer({
 
             {/* Conflict Details & Inline Resolution Form */}
             {activeConflictNode && (
-              <div className="p-5 space-y-3">
+              <div data-drawer-section className="p-5 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5 font-semibold text-[#162019]">
                     {activeConflictNode.status === 'resolved_conflict' ? (
@@ -354,11 +426,14 @@ export function ProjectHistoryDrawer({
                     </span>
                   </div>
                   <span
+                    ref={mergedChipRef}
                     className={`font-mono text-[11px] font-semibold ${
-                      activeConflictNode.status === 'resolved_conflict' ? 'text-[#15803D]' : 'text-[#B91C1C]'
+                      activeConflictNode.status === 'resolved_conflict' || resolveSuccess
+                        ? 'text-[#15803D]'
+                        : 'text-[#B91C1C]'
                     }`}
                   >
-                    {activeConflictNode.status === 'resolved_conflict' ? 'Merged' : 'Open'}
+                    {activeConflictNode.status === 'resolved_conflict' || resolveSuccess ? 'Merged' : 'Open'}
                   </span>
                 </div>
 
@@ -446,9 +521,22 @@ export function ProjectHistoryDrawer({
                     <button
                       type="submit"
                       disabled={resolving}
-                      className="w-full py-2 px-3 text-xs font-medium text-[#FFF9EE] bg-[#0C3320] hover:bg-[#082416] disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap"
+                      className={`w-full py-2 px-3 text-xs font-medium text-[#FFF9EE] rounded-lg transition-colors whitespace-nowrap inline-flex items-center justify-center gap-1.5 disabled:opacity-50 ${
+                        resolveSuccess
+                          ? 'bg-[#195336]'
+                          : 'bg-[#0C3320] hover:bg-[#082416]'
+                      }`}
                     >
-                      {resolving ? 'Merging Resolution...' : 'Resolve & Merge Conflict Branch'}
+                      {resolveSuccess ? (
+                        <>
+                          <Check ref={resolvedCheckRef} className="w-3.5 h-3.5" />
+                          <span>Merged</span>
+                        </>
+                      ) : resolving ? (
+                        'Merging Resolution...'
+                      ) : (
+                        'Resolve & Merge Conflict Branch'
+                      )}
                     </button>
                   </form>
                 ) : (
@@ -502,7 +590,7 @@ export function ProjectHistoryDrawer({
             )}
 
             {/* Related People / Files / Meetings (ACL-filtered internal relations) */}
-            <div className="p-5 space-y-2.5">
+            <div data-drawer-section className="p-5 space-y-2.5">
               <div className="flex items-center gap-1.5 font-semibold text-[#162019]">
                 <Users className="w-3.5 h-3.5 text-[#0C3320]" />
                 <span>Related People, Files & Meetings ({node.relatedEntities.length})</span>
